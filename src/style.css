@@ -1,0 +1,282 @@
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  font-family: 'Segoe UI', system-ui, sans-serif;
+  background: #1a1a2e;
+  color: #fff;
+  height: 100vh;
+  overflow: hidden;
+}
+
+#app {
+  width: 100vw;
+  height: 100vh;
+  position: relative;
+}
+
+.screen {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.screen.active {
+  display: flex;
+}
+
+/* Menu */
+#menu-screen {
+  background: linear-gradient(135deg, #1a1a2e, #16213e, #0f3460);
+}
+
+#menu-screen h1 {
+  font-size: 3rem;
+  font-weight: 800;
+  background: linear-gradient(90deg, #00ff88, #00ccff);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  margin-bottom: 0.5rem;
+}
+
+.subtitle {
+  color: #aaa;
+  font-size: 1.1rem;
+  margin-bottom: 3rem;
+}
+
+.game-grid {
+  display: flex;
+  gap: 2rem;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.game-card {
+  background: rgba(255,255,255,0.05);
+  border: 1px solid rgba(255,255,255,0.1);
+  border-radius: 16px;
+  padding: 2rem;
+  width: 260px;
+  text-align: center;
+  transition: transform 0.2s, border-color 0.2s;
+}
+
+.game-card:hover {
+  transform: translateY(-4px);
+  border-color: #00ff88;
+}
+
+.game-icon {
+  font-size: 4rem;
+  margin-bottom: 1rem;
+}
+
+.game-card h2 {
+  font-size: 1.4rem;
+  margin-bottom: 0.5rem;
+}
+
+.game-card p {
+  color: #aaa;
+  font-size: 0.9rem;
+  margin-bottom: 1.5rem;
+  line-height: 1.5;
+}
+
+.play-btn {
+  background: linear-gradient(90deg, #00ff88, #00ccff);
+  color: #000;
+  border: none;
+  border-radius: 8px;
+  padding: 0.75rem 2rem;
+  font-size: 1rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: opacity 0.2s, transform 0.1s;
+}
+
+.play-btn:hover {
+  opacity: 0.9;
+  transform: scale(1.05);
+}
+
+/* Game Screen */
+#game-screen {
+  padding: 0;
+  background: #000;
+}
+
+#game-header {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.75rem 1.5rem;
+  background: rgba(0,0,0,0.7);
+  backdrop-filter: blur(8px);
+}
+
+#back-btn {
+  background: rgba(255,255,255,0.1);
+  color: #fff;
+  border: 1px solid rgba(255,255,255,0.2);
+  border-radius: 8px;
+  padding: 0.5rem 1rem;
+  cursor: pointer;
+  font-size: 0.9rem;
+  transition: background 0.2s;
+}
+
+#back-btn:hover {
+  background: rgba(255,255,255,0.2);
+}
+
+#game-info {
+  display: flex;
+  gap: 2rem;
+  font-size: 1rem;
+  color: #ccc;
+}
+
+#game-info strong {
+  color: #00ff88;
+  font-size: 1.2rem;
+}
+
+#game-canvas {
+  display: block;
+  cursor: crosshair;
+}
+
+/* Game Over */
+#game-over {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.8);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 200;
+}
+
+#game-over.hidden {
+  display: none;
+}
+
+.game-over-box {
+  background: #1a1a2e;
+  border: 2px solid #00ff88;
+  border-radius: 20px;
+  padding: 3rem;
+  text-align: center;
+  min-width: 300px;
+}
+
+.game-over-box h2 {
+  font-size: 2rem;
+  color: #00ff88;
+  margin-bottom: 1.5rem;
+}
+
+.game-over-box p {
+  font-size: 1.2rem;
+  color: #ccc;
+  margin-bottom: 0.75rem;
+}
+
+.game-over-box strong {
+  color: #00ccff;
+  font-size: 1.5rem;
+}
+
+.game-over-btns {
+  display: flex;
+  gap: 1rem;
+  justify-content: center;
+  margin-top: 2rem;
+}
+
+.game-over-btns button {
+  padding: 0.75rem 1.5rem;
+  border-radius: 8px;
+  border: none;
+  font-size: 1rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: opacity 0.2s;
+}
+
+#restart-btn {
+  background: linear-gradient(90deg, #00ff88, #00ccff);
+  color: #000;
+}
+
+#menu-btn {
+  background: rgba(255,255,255,0.1);
+  color: #fff;
+  border: 1px solid rgba(255,255,255,0.3) !important;
+}
+
+.game-over-btns button:hover {
+  opacity: 0.85;
+}
+
+/* Sound toggle — fixed top-right, always visible */
+#sound-toggle {
+  position: fixed;
+  top: 0.75rem;
+  right: 1.25rem;
+  z-index: 300;
+  background: rgba(0, 0, 0, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 50%;
+  width: 2.6rem;
+  height: 2.6rem;
+  font-size: 1.2rem;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.2s, border-color 0.2s, transform 0.1s;
+  backdrop-filter: blur(6px);
+  line-height: 1;
+}
+
+#sound-toggle:hover {
+  background: rgba(255, 255, 255, 0.15);
+  border-color: rgba(255, 255, 255, 0.4);
+  transform: scale(1.1);
+}
+
+#sound-toggle.muted {
+  border-color: rgba(255, 80, 80, 0.5);
+  background: rgba(120, 0, 0, 0.4);
+}
+
+/* Pop animation overlay */
+.pop-effect {
+  position: fixed;
+  pointer-events: none;
+  z-index: 150;
+  font-size: 1.5rem;
+  font-weight: 800;
+  color: #00ff88;
+  text-shadow: 0 0 10px #00ff88;
+  animation: floatUp 0.8s ease-out forwards;
+}
+
+@keyframes floatUp {
+  0% { opacity: 1; transform: translateY(0) scale(1); }
+  100% { opacity: 0; transform: translateY(-60px) scale(1.5); }
+}

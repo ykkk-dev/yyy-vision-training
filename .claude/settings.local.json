@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(bun init -y)",
+      "Bash(bun add -d vite)",
+      "Bash(rm index.ts)",
+      "Bash(mkdir -p src/games)",
+      "Bash(bunx tsc --noEmit)"
+    ]
+  }
+}
