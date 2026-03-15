@@ -40,7 +40,7 @@ export class BubblePopGame {
   // Stripe animation
   private stripeOffset = 0;
   private stripeWidth = 40;
-  private stripeSpeed = 1.2;
+  private stripeSpeed = 0.7;
 
   // Spawn control
   private spawnTimer = 0;
@@ -82,8 +82,8 @@ export class BubblePopGame {
       const el = document.getElementById('timer');
       if (el) el.textContent = String(this.timeLeft);
       // Speed up as time runs out
-      if (this.timeLeft <= 20) this.stripeSpeed = 2.5;
-      else if (this.timeLeft <= 40) this.stripeSpeed = 1.8;
+      if (this.timeLeft <= 20) this.stripeSpeed = 1.6;
+      else if (this.timeLeft <= 40) this.stripeSpeed = 1.1;
     }, 1000);
 
     this.loop();
@@ -110,9 +110,9 @@ export class BubblePopGame {
       y: this.canvas.height + radius,
       baseX: x,
       radius,
-      speed: 0.8 + Math.random() * 1.2,
+      speed: 0.5 + Math.random() * 0.8,
       wobble: Math.random() * Math.PI * 2,
-      wobbleSpeed: 0.03 + Math.random() * 0.02,
+      wobbleSpeed: 0.018 + Math.random() * 0.012,
       wobbleAmp: 20 + Math.random() * 30,
       opacity: 1,
       popping: false,
