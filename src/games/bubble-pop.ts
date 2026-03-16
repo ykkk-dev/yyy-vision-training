@@ -1,10 +1,53 @@
 import { colorFlash } from '../color-flash';
-import { DEFAULT_SETTINGS } from '../settings';
-import type { GameSettings } from '../settings';
+
+// ── Settings (colocated with the game that owns them) ─────────────────────────
+
+export interface GameSettings {
+  maxBubbles: number;       // max simultaneous bubbles on screen
+  bubbleRiseMs: number;     // ms for a bubble to cross full screen height (lower = faster)
+  maxMisses: number;        // escaped bubbles before game over
+  bgSwitchMinutes: number;  // minutes between background color flash
+}
+
+export const DEFAULT_SETTINGS: GameSettings = {
+  maxBubbles: 5,
+  bubbleRiseMs: 15000,
+  maxMisses: 30,
+  bgSwitchMinutes: 5,
+};
+
+const SETTINGS_KEY = 'vt-bubble-pop-settings';
+const TOTAL_SECONDS_KEY = 'vt-bubble-pop-total-seconds';
+
+export function loadSettings(): GameSettings {
+  try {
+    const raw = localStorage.getItem(SETTINGS_KEY);
+    if (raw) return { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
+  } catch { /* ignore */ }
+  return { ...DEFAULT_SETTINGS };
+}
+
+export function saveSettings(s: GameSettings): void {
+  localStorage.setItem(SETTINGS_KEY, JSON.stringify(s));
+}
+
+export function loadTotalSeconds(): number {
+  try {
+    const raw = localStorage.getItem(TOTAL_SECONDS_KEY);
+    return raw ? parseInt(raw, 10) : 0;
+  } catch { return 0; }
+}
+
+export function saveTotalSeconds(s: number): void {
+  localStorage.setItem(TOTAL_SECONDS_KEY, String(s));
+}
+
+// ── Game ──────────────────────────────────────────────────────────────────────
 
 export interface GameCallbacks {
   onScoreChange: (score: number) => void;
   onComboChange: (combo: number) => void;
+  onMissedChange?: (count: number) => void;
   onGameOver: (score: number, maxCombo: number) => void;
   onPop?: (combo: number) => void;
   onMiss?: () => void;
@@ -37,29 +80,34 @@ export class BubblePopGame {
   private score = 0;
   private combo = 0;
   private maxCombo = 0;
-  private timeLeft = 60;
   private running = false;
   private animFrame = 0;
-  private timerInterval = 0;
   private missedCount = 0;
 
   // Stripe animation
   private stripeOffset = 0;
-  private stripeWidth = 40;
+  private readonly stripeWidth = 40;
   private stripeSpeed = 0.7;
 
   // Spawn control
   private spawnTimer = 0;
-  private spawnInterval = 90; // frames
+  private readonly baseSpawnInterval = 90; // frames
+
+  private resizeHandler: () => void;
+  private clickHandler: (e: MouseEvent) => void;
 
   constructor(canvas: HTMLCanvasElement, callbacks: GameCallbacks, settings: GameSettings = DEFAULT_SETTINGS) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d')!;
     this.callbacks = callbacks;
     this.settings = { ...settings };
+
+    this.resizeHandler = () => this.resize();
+    this.clickHandler = (e: MouseEvent) => this.handleClick(e);
+
     this.resize();
-    window.addEventListener('resize', () => this.resize());
-    canvas.addEventListener('click', (e) => this.handleClick(e));
+    window.addEventListener('resize', this.resizeHandler);
+    canvas.addEventListener('click', this.clickHandler);
   }
 
   private resize() {
@@ -72,7 +120,6 @@ export class BubblePopGame {
     this.score = 0;
     this.combo = 0;
     this.maxCombo = 0;
-    this.timeLeft = 60;
     this.running = true;
     this.spawnTimer = 0;
     this.missedCount = 0;
@@ -80,18 +127,7 @@ export class BubblePopGame {
 
     this.callbacks.onScoreChange(0);
     this.callbacks.onComboChange(0);
-
-    this.timerInterval = window.setInterval(() => {
-      this.timeLeft--;
-      if (this.timeLeft <= 0) {
-        this.timeLeft = 0;
-        this.endGame();
-      }
-      const el = document.getElementById('timer');
-      if (el) el.textContent = String(this.timeLeft);
-      if (this.timeLeft <= 20) this.stripeSpeed = 1.6;
-      else if (this.timeLeft <= 40) this.stripeSpeed = 1.1;
-    }, 1000);
+    this.callbacks.onMissedChange?.(0);
 
     this.loop();
   }
@@ -99,7 +135,6 @@ export class BubblePopGame {
   stop() {
     this.running = false;
     cancelAnimationFrame(this.animFrame);
-    clearInterval(this.timerInterval);
   }
 
   private endGame() {
@@ -108,7 +143,6 @@ export class BubblePopGame {
   }
 
   private spawnBubble() {
-    // Enforce max-bubble cap (count only non-popping bubbles)
     const active = this.bubbles.filter(b => !b.popping).length;
     if (active >= this.settings.maxBubbles) return;
 
@@ -116,9 +150,9 @@ export class BubblePopGame {
     const x = margin + Math.random() * (this.canvas.width - margin * 2);
     const radius = 22 + Math.random() * 18;
 
-    // Convert bubbleRiseMs setting to px/frame; add ±30 % randomness
+    // Convert bubbleRiseMs to px/frame; add ±35% randomness
     const baseSpeed = this.canvas.height / (this.settings.bubbleRiseMs / 1000 * 60);
-    const speed = baseSpeed * (0.55 + Math.random() * 0.9);
+    const speed = baseSpeed * (0.65 + Math.random() * 0.7);
 
     const bubble: Bubble = {
       id: this.nextId++,
@@ -166,12 +200,10 @@ export class BubblePopGame {
       }
     }
 
-    if (!hit) {
-      if (this.combo > 0) {
-        this.combo = 0;
-        this.callbacks.onComboChange(0);
-        this.callbacks.onMiss?.();
-      }
+    if (!hit && this.combo > 0) {
+      this.combo = 0;
+      this.callbacks.onComboChange(0);
+      this.callbacks.onMiss?.();
     }
   }
 
@@ -193,10 +225,17 @@ export class BubblePopGame {
   }
 
   private update() {
+    // Ramp stripe speed as miss ratio increases (creates visual tension)
+    if (this.settings.maxMisses > 0) {
+      const ratio = this.missedCount / this.settings.maxMisses;
+      this.stripeSpeed = ratio >= 0.8 ? 1.6 : ratio >= 0.5 ? 1.1 : 0.7;
+    }
+
     this.stripeOffset = (this.stripeOffset + this.stripeSpeed) % (this.stripeWidth * 2);
 
+    // Ramp spawn rate with score (harder as player does better)
     this.spawnTimer++;
-    const interval = Math.max(40, this.spawnInterval - (60 - this.timeLeft) * 0.8);
+    const interval = Math.max(40, this.baseSpawnInterval - Math.floor(this.score / 50) * 2);
     if (this.spawnTimer >= interval) {
       this.spawnTimer = 0;
       this.spawnBubble();
@@ -215,7 +254,7 @@ export class BubblePopGame {
       }
     }
 
-    let gameEnded = false;
+    let triggerGameOver = false;
     this.bubbles = this.bubbles.filter((b) => {
       if (b.popping && b.popProgress >= 1) return false;
       if (!b.popping && b.y + b.radius < 0) {
@@ -224,15 +263,16 @@ export class BubblePopGame {
           this.callbacks.onComboChange(0);
         }
         this.missedCount++;
-        if (!gameEnded && this.settings.maxMisses > 0 && this.missedCount >= this.settings.maxMisses) {
-          gameEnded = true;
+        this.callbacks.onMissedChange?.(this.missedCount);
+        if (this.missedCount >= this.settings.maxMisses) {
+          triggerGameOver = true;
         }
         return false;
       }
       return true;
     });
 
-    if (gameEnded) this.endGame();
+    if (triggerGameOver) this.endGame();
   }
 
   private render() {
@@ -248,10 +288,9 @@ export class BubblePopGame {
 
     if (flashColor) {
       const [r, g, b] = flashColor;
-      // Dark version for background, bright version for stripes
-      ctx.fillStyle = `rgb(${Math.round(r * 0.2)}, ${Math.round(g * 0.2)}, ${Math.round(b * 0.2)})`;
+      ctx.fillStyle = `rgb(${Math.round(r * 0.2)},${Math.round(g * 0.2)},${Math.round(b * 0.2)})`;
       ctx.fillRect(0, 0, canvas.width, canvas.height);
-      ctx.fillStyle = `rgb(${r}, ${g}, ${b})`;
+      ctx.fillStyle = `rgb(${r},${g},${b})`;
     } else {
       ctx.fillStyle = '#000';
       ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -275,11 +314,7 @@ export class BubblePopGame {
     for (const b of this.bubbles) {
       ctx.save();
       ctx.globalAlpha = b.opacity;
-      if (b.popping) {
-        this.drawPopBurst(b);
-      } else {
-        this.drawBubble(b);
-      }
+      b.popping ? this.drawPopBurst(b) : this.drawBubble(b);
       ctx.restore();
     }
   }
@@ -290,8 +325,8 @@ export class BubblePopGame {
     const glowRadius = b.radius + 12 * glow;
 
     const outerGrad = ctx.createRadialGradient(b.x, b.y, b.radius * 0.5, b.x, b.y, glowRadius);
-    outerGrad.addColorStop(0, `rgba(0, 255, 120, ${0.3 * glow})`);
-    outerGrad.addColorStop(1, 'rgba(0, 255, 120, 0)');
+    outerGrad.addColorStop(0, `rgba(0,255,120,${0.3 * glow})`);
+    outerGrad.addColorStop(1, 'rgba(0,255,120,0)');
     ctx.beginPath();
     ctx.arc(b.x, b.y, glowRadius, 0, Math.PI * 2);
     ctx.fillStyle = outerGrad;
@@ -324,7 +359,7 @@ export class BubblePopGame {
 
     ctx.beginPath();
     ctx.arc(b.x, b.y, b.radius, 0, Math.PI * 2);
-    ctx.strokeStyle = `rgba(100, 255, 160, ${0.6 * glow})`;
+    ctx.strokeStyle = `rgba(100,255,160,${0.6 * glow})`;
     ctx.lineWidth = 2;
     ctx.stroke();
   }
@@ -332,34 +367,30 @@ export class BubblePopGame {
   private drawPopBurst(b: Bubble) {
     const { ctx } = this;
     const p = b.popProgress;
-    const numParticles = 8;
 
-    for (let i = 0; i < numParticles; i++) {
-      const angle = (i / numParticles) * Math.PI * 2;
+    for (let i = 0; i < 8; i++) {
+      const angle = (i / 8) * Math.PI * 2;
       const dist = p * b.radius * 3;
-      const px = b.x + Math.cos(angle) * dist;
-      const py = b.y + Math.sin(angle) * dist;
-      const pSize = b.radius * 0.4 * (1 - p);
-
       ctx.beginPath();
-      ctx.arc(px, py, pSize, 0, Math.PI * 2);
-      ctx.fillStyle = `rgba(0, 255, 120, ${1 - p})`;
+      ctx.arc(b.x + Math.cos(angle) * dist, b.y + Math.sin(angle) * dist, b.radius * 0.4 * (1 - p), 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(0,255,120,${1 - p})`;
       ctx.fill();
     }
 
     if (p < 0.4) {
       ctx.beginPath();
       ctx.arc(b.x, b.y, b.radius * (1 - p * 2), 0, Math.PI * 2);
-      const flashGrad = ctx.createRadialGradient(b.x, b.y, 0, b.x, b.y, b.radius);
-      flashGrad.addColorStop(0, 'rgba(255,255,255,0.9)');
-      flashGrad.addColorStop(1, 'rgba(0,255,120,0)');
-      ctx.fillStyle = flashGrad;
+      const flash = ctx.createRadialGradient(b.x, b.y, 0, b.x, b.y, b.radius);
+      flash.addColorStop(0, 'rgba(255,255,255,0.9)');
+      flash.addColorStop(1, 'rgba(0,255,120,0)');
+      ctx.fillStyle = flash;
       ctx.fill();
     }
   }
 
   destroy() {
     this.stop();
-    window.removeEventListener('resize', () => this.resize());
+    window.removeEventListener('resize', this.resizeHandler);
+    this.canvas.removeEventListener('click', this.clickHandler);
   }
 }

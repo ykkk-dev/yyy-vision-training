@@ -6,7 +6,8 @@
       "Bash(rm index.ts)",
       "Bash(mkdir -p src/games)",
       "Bash(bunx tsc --noEmit)",
-      "Bash(bun run:*)"
+      "Bash(bun run:*)",
+      "Bash(bun add:*)"
     ]
   }
 }

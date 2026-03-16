@@ -1,18 +1,20 @@
 {
   "name": "yyy-vision-training",
-  "module": "index.ts",
-  "type": "module",
   "private": true,
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
-    "preview": "vite preview"
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start"
+  },
+  "dependencies": {
+    "next": "15",
+    "react": "19",
+    "react-dom": "19"
   },
   "devDependencies": {
-    "@types/bun": "latest",
-    "vite": "^7.3.1"
-  },
-  "peerDependencies": {
+    "@types/node": "22",
+    "@types/react": "19",
+    "@types/react-dom": "19",
     "typescript": "^5"
   }
 }
