@@ -269,15 +269,12 @@ export class FarmDefenseGame {
     this.callbacks.onChickenChange(this.chickens.length);
     this.callbacks.onKillsChange(0);
 
-    colorFlash.start(this.settings.bgSwitchMinutes);
-
     this.animFrame = requestAnimationFrame(t => this.loop(t));
   }
 
   stop() {
     this.running = false;
     cancelAnimationFrame(this.animFrame);
-    colorFlash.stop();
   }
 
   destroy() {
