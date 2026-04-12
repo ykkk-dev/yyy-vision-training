@@ -289,6 +289,14 @@ export class FarmDefenseGame {
     this.callbacks.onScoreChange(this.score);
   }
 
+  /** Update maxHp on all fences when fenceMaxHp setting changes live. */
+  syncFenceMaxHp(newMaxHp: number) {
+    for (const f of this.fences ?? []) {
+      f.maxHp = newMaxHp;
+      if (f.hp > newMaxHp) f.hp = newMaxHp;
+    }
+  }
+
   // ── Initialization ───────────────────────────────────────────────────────────
 
   private initFences() {
@@ -534,13 +542,7 @@ export class FarmDefenseGame {
           const dy = tc.y - wolf.y;
           const dist = Math.hypot(dx, dy);
 
-          if (dist > 3) {
-            wolf.x += (dx / dist) * speed * sec;
-            wolf.y += (dy / dist) * speed * sec;
-            if (Math.abs(dx) > Math.abs(dy)) {
-              wolf.flipX = dx < 0;
-            }
-          } else if (dist < 22) {
+          if (dist < 22) {
             // Steal the chicken
             this.chickens = this.chickens.filter(c => c.id !== tc.id);
             this.callbacks.onChickenStolen?.();
@@ -558,6 +560,11 @@ export class FarmDefenseGame {
             wolf.targetY = exit.y;
             wolf.targetChicken = null;
             wolf.state = 'leaving';
+          } else {
+            // Move toward chicken
+            wolf.x += (dx / dist) * speed * sec;
+            wolf.y += (dy / dist) * speed * sec;
+            if (Math.abs(dx) > Math.abs(dy)) wolf.flipX = dx < 0;
           }
           break;
         }

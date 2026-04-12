@@ -158,7 +158,10 @@ export default function FarmDefensePage() {
     settingsRef.current = next;
     setSettings(next);
     saveSettings(next);
-    if (gameRef.current) gameRef.current.settings[key] = value;
+    if (gameRef.current) {
+      gameRef.current.settings[key] = value;
+      if (key === 'fenceMaxHp') gameRef.current.syncFenceMaxHp(value as number);
+    }
     if (key === 'bgSwitchMinutes') colorFlash.updateInterval(value as number);
   }
 
