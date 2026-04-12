@@ -253,6 +253,7 @@ export class FarmDefenseGame {
 
   start() {
     this.wolves = [];
+    this.chickens = [];
     this.explosions = [];
     this.score = 0;
     this.kills = 0;
@@ -390,11 +391,12 @@ export class FarmDefenseGame {
       c.x += c.vx * sec;
       c.y += c.vy * sec;
 
-      // Bounce off farmRect edges
-      if (c.x < fr.x) { c.x = fr.x; c.vx = Math.abs(c.vx); }
-      if (c.x > fr.x + fr.w) { c.x = fr.x + fr.w; c.vx = -Math.abs(c.vx); }
-      if (c.y < fr.y) { c.y = fr.y; c.vy = Math.abs(c.vy); }
-      if (c.y > fr.y + fr.h) { c.y = fr.y + fr.h; c.vy = -Math.abs(c.vy); }
+      // Bounce off farmRect edges (with half-size padding so chickens don't clip fences)
+      const half = CHICKEN_SIZE / 2;
+      if (c.x < fr.x + half) { c.x = fr.x + half; c.vx = Math.abs(c.vx); }
+      if (c.x > fr.x + fr.w - half) { c.x = fr.x + fr.w - half; c.vx = -Math.abs(c.vx); }
+      if (c.y < fr.y + half) { c.y = fr.y + half; c.vy = Math.abs(c.vy); }
+      if (c.y > fr.y + fr.h - half) { c.y = fr.y + fr.h - half; c.vy = -Math.abs(c.vy); }
 
       // Occasional direction changes
       if (Math.random() < 0.002) {
@@ -538,9 +540,7 @@ export class FarmDefenseGame {
             if (Math.abs(dx) > Math.abs(dy)) {
               wolf.flipX = dx < 0;
             }
-          }
-
-          if (dist < 22) {
+          } else if (dist < 22) {
             // Steal the chicken
             this.chickens = this.chickens.filter(c => c.id !== tc.id);
             this.callbacks.onChickenStolen?.();
