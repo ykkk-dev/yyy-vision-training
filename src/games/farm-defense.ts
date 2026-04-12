@@ -100,16 +100,6 @@ interface Explosion {
 
 // ── Layout Constants ──────────────────────────────────────────────────────────
 
-// ── Helpers ───────────────────────────────────────────────────────────────────
-
-function hslToRgb(h: number, s: number, l: number): [number, number, number] {
-  s /= 100; l /= 100;
-  const k = (n: number) => (n + h / 30) % 12;
-  const a = s * Math.min(l, 1 - l);
-  const f = (n: number) => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
-  return [Math.round(f(0) * 255), Math.round(f(8) * 255), Math.round(f(4) * 255)];
-}
-
 // ── Layout Constants ──────────────────────────────────────────────────────────
 
 const FENCE_ZONE = 160;      // px from canvas edge to fence centre
@@ -145,9 +135,9 @@ export class FarmDefenseGame {
   private chickenImg: HTMLImageElement | null = null;
   private wolfImg: HTMLImageElement | null = null;
 
-  // Mosaic background animation
-  private mosaicFrame = 0;
-  private readonly mosaicCell = 24; // px per mosaic tile
+  // Checkerboard background (clinical: 2–4 Hz reversal for amblyopia training)
+  private readonly mosaicCell = 32; // px per checkerboard cell
+  private readonly flickerHz = 3;   // reversals per second (3 Hz = clinically effective range)
 
   // Spawn control
   private spawnTimer = 0;
@@ -350,8 +340,6 @@ export class FarmDefenseGame {
   }
 
   private update(dt: number) {
-    this.mosaicFrame++;
-
     // Spawn wolves
     this.spawnTimer += dt;
     if (this.spawnTimer >= this.spawnInterval && this.wolves.length < this.settings.maxWolves) {
@@ -697,37 +685,28 @@ export class FarmDefenseGame {
     const H = canvas.height;
     const cell = this.mosaicCell;
     const flashColor = colorFlash.getColor();
-    const frame = this.mosaicFrame;
 
-    // Black base
-    ctx.fillStyle = '#000';
-    ctx.fillRect(0, 0, W, H);
+    // Time-based reversal at flickerHz (e.g. 3 Hz = flips every ~333 ms)
+    // Clinical research: 2–7 Hz checkerboard reversal is the standard stimulus for amblyopia training
+    const phase = Math.floor(Date.now() / (1000 / this.flickerHz)) % 2;
 
-    // Mosaic grid — each tile gets a randomly cycling hue
     const cols = Math.ceil(W / cell) + 1;
     const rows = Math.ceil(H / cell) + 1;
 
     for (let row = 0; row < rows; row++) {
       for (let col = 0; col < cols; col++) {
-        // Deterministic but per-tile phase offset so tiles flicker independently
-        const phase = ((col * 7 + row * 13 + frame) % 60) / 60;
+        // Checkerboard: tiles where (col+row+phase) is even → white, odd → black
+        const isWhite = (col + row + phase) % 2 === 0;
 
-        let r: number, g: number, b: number;
         if (flashColor) {
-          // During color-flash: boost tiles with the flash colour
-          const boost = Math.sin(phase * Math.PI * 2) * 0.5 + 0.5;
-          r = Math.round(flashColor[0] * boost);
-          g = Math.round(flashColor[1] * boost);
-          b = Math.round(flashColor[2] * boost);
+          // During colorFlash: white tiles get flash colour, black tiles stay black
+          ctx.fillStyle = isWhite
+            ? `rgb(${flashColor[0]},${flashColor[1]},${flashColor[2]})`
+            : '#000';
         } else {
-          // Normal: rainbow mosaic cycling through hues
-          const hue = ((col * 19 + row * 31 + frame * 2) % 360);
-          const sat = 80 + ((col + row + frame) % 20);
-          const lit = 25 + Math.round(Math.sin(phase * Math.PI * 2) * 15);
-          ;[r, g, b] = hslToRgb(hue, sat, lit);
+          ctx.fillStyle = isWhite ? '#fff' : '#000';
         }
 
-        ctx.fillStyle = `rgb(${r},${g},${b})`;
         ctx.fillRect(col * cell, row * cell, cell, cell);
       }
     }
