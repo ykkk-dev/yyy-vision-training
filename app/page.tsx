@@ -9,6 +9,13 @@ const GAMES = [
     icon: '🫧',
     href: '/games/bubble-pop',
   },
+  {
+    id: 'farm-defense',
+    title: '保卫农场',
+    description: '保护小鸡！点击狼来击杀它们，点击栅栏来修复',
+    icon: '🐔',
+    href: '/games/farm-defense',
+  },
 ];
 
 export default function HomePage() {
