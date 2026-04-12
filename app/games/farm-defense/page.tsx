@@ -37,7 +37,7 @@ export default function FarmDefensePage() {
   const [settings, setSettings] = useState<GameSettings>(DEFAULT_SETTINGS);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [score, setScore] = useState(0);
-  const [chickens, setChickens] = useState(0);
+  const [chickens, setChickens] = useState(DEFAULT_SETTINGS.chickenCount);
   const [kills, setKills] = useState(0);
   const [gameOver, setGameOver] = useState(false);
   const [finalScore, setFinalScore] = useState(0);
