@@ -16,6 +16,13 @@ const GAMES = [
     icon: '🐔',
     href: '/games/farm-defense',
   },
+  {
+    id: 'schulte-grid',
+    title: '舒尔特方格',
+    description: '按顺序点击数字 1、2、3…训练视觉扫描与注意力',
+    icon: '🔢',
+    href: '/games/schulte-grid',
+  },
 ];
 
 export default function HomePage() {
