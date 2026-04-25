@@ -8,6 +8,7 @@ export interface GameSettings {
   wolfSpeed: number;       // px/s
   fenceMaxHp: number;      // hits to break a fence
   bgSwitchMinutes: number; // minutes between background color flash
+  winMinutes: number;      // minutes to survive for victory (0 = no win condition)
 }
 
 export const DEFAULT_SETTINGS: GameSettings = {
@@ -15,7 +16,8 @@ export const DEFAULT_SETTINGS: GameSettings = {
   maxWolves: 3,
   wolfSpeed: 80,
   fenceMaxHp: 5,
-  bgSwitchMinutes: 5,
+  bgSwitchMinutes: 2,
+  winMinutes: 10,
 };
 
 const SETTINGS_KEY = 'vt-farm-defense-settings';
@@ -51,6 +53,7 @@ export interface GameCallbacks {
   onChickenChange: (count: number) => void;
   onKillsChange: (kills: number) => void;
   onGameOver: (score: number, kills: number) => void;
+  onGameWin?: (score: number, kills: number) => void;
   onWolfKilled?: () => void;
   onChickenStolen?: () => void;
   onFenceBroken?: () => void;
@@ -102,7 +105,7 @@ interface Explosion {
 
 // ── Layout Constants ──────────────────────────────────────────────────────────
 
-const FENCE_ZONE = 160;      // px from canvas edge to fence centre
+const FENCE_ZONE = 220;      // px from canvas edge to fence centre
 const FENCE_HALF = 20;       // fence is 40px thick
 const ATTACK_INTERVAL = 800; // ms between wolf attacks on fence
 const CHICKEN_SPEED = 30;    // px/s wandering speed
@@ -145,6 +148,12 @@ export class FarmDefenseGame {
 
   private resizeHandler: () => void;
   private clickHandler: (e: MouseEvent) => void;
+  private mousemoveHandler: (e: MouseEvent) => void;
+  private mouseleaveHandler: () => void;
+
+  // Custom cursor
+  private mouseX = -999;
+  private mouseY = -999;
 
   constructor(
     canvas: HTMLCanvasElement,
@@ -158,10 +167,21 @@ export class FarmDefenseGame {
 
     this.resizeHandler = () => this.resize();
     this.clickHandler = (e: MouseEvent) => this.handleClick(e);
+    this.mousemoveHandler = (e: MouseEvent) => {
+      const rect = this.canvas.getBoundingClientRect();
+      this.mouseX = e.clientX - rect.left;
+      this.mouseY = e.clientY - rect.top;
+    };
+    this.mouseleaveHandler = () => {
+      this.mouseX = -999;
+      this.mouseY = -999;
+    };
 
     this.resize();
     window.addEventListener('resize', this.resizeHandler);
     canvas.addEventListener('click', this.clickHandler);
+    canvas.addEventListener('mousemove', this.mousemoveHandler);
+    canvas.addEventListener('mouseleave', this.mouseleaveHandler);
 
     this.loadImages();
   }
@@ -283,6 +303,8 @@ export class FarmDefenseGame {
     this.stop();
     window.removeEventListener('resize', this.resizeHandler);
     this.canvas.removeEventListener('click', this.clickHandler);
+    this.canvas.removeEventListener('mousemove', this.mousemoveHandler);
+    this.canvas.removeEventListener('mouseleave', this.mouseleaveHandler);
   }
 
   addScore(points: number) {
@@ -677,6 +699,53 @@ export class FarmDefenseGame {
     this.drawChickens();
     this.drawWolves();
     this.drawExplosions();
+    this.drawCursor();
+  }
+
+  private drawCursor() {
+    const { ctx } = this;
+    const mx = this.mouseX;
+    const my = this.mouseY;
+    if (mx < 0 || my < 0) return;
+
+    const r = 14;
+    const arm = 22;
+
+    ctx.save();
+    // Outer ring
+    ctx.strokeStyle = 'rgba(0,0,0,0.7)';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(mx, my, r, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Inner ring
+    ctx.strokeStyle = '#ff6600';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(mx, my, r, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Crosshair arms — shadow
+    ctx.strokeStyle = 'rgba(0,0,0,0.7)';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(mx - arm, my); ctx.lineTo(mx - r - 2, my);
+    ctx.moveTo(mx + r + 2, my); ctx.lineTo(mx + arm, my);
+    ctx.moveTo(mx, my - arm); ctx.lineTo(mx, my - r - 2);
+    ctx.moveTo(mx, my + r + 2); ctx.lineTo(mx, my + arm);
+    ctx.stroke();
+
+    // Crosshair arms — colour
+    ctx.strokeStyle = '#ff6600';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(mx - arm, my); ctx.lineTo(mx - r - 2, my);
+    ctx.moveTo(mx + r + 2, my); ctx.lineTo(mx + arm, my);
+    ctx.moveTo(mx, my - arm); ctx.lineTo(mx, my - r - 2);
+    ctx.moveTo(mx, my + r + 2); ctx.lineTo(mx, my + arm);
+    ctx.stroke();
+    ctx.restore();
   }
 
   private drawBackground() {
@@ -686,8 +755,17 @@ export class FarmDefenseGame {
     const cell = this.mosaicCell;
     const flashColor = colorFlash.getColor();
 
-    // Time-based reversal at flickerHz (e.g. 3 Hz = flips every ~333 ms)
-    // Clinical research: 2–7 Hz checkerboard reversal is the standard stimulus for amblyopia training
+    if (flashColor) {
+      // Periodic solid-color flash: entire background becomes one pure color.
+      // This matches clinical dichoptic/color-light amblyopia training protocols
+      // where the whole visual field switches to a saturated color (red/blue) briefly.
+      ctx.fillStyle = `rgb(${flashColor[0]},${flashColor[1]},${flashColor[2]})`;
+      ctx.fillRect(0, 0, W, H);
+      return;
+    }
+
+    // Normal state: black-and-white checkerboard reversing at flickerHz.
+    // Clinical research: 2–7 Hz checkerboard reversal is the standard stimulus for amblyopia training.
     const phase = Math.floor(Date.now() / (1000 / this.flickerHz)) % 2;
 
     const cols = Math.ceil(W / cell) + 1;
@@ -695,18 +773,8 @@ export class FarmDefenseGame {
 
     for (let row = 0; row < rows; row++) {
       for (let col = 0; col < cols; col++) {
-        // Checkerboard: tiles where (col+row+phase) is even → white, odd → black
         const isWhite = (col + row + phase) % 2 === 0;
-
-        if (flashColor) {
-          // During colorFlash: white tiles get flash colour, black tiles stay black
-          ctx.fillStyle = isWhite
-            ? `rgb(${flashColor[0]},${flashColor[1]},${flashColor[2]})`
-            : '#000';
-        } else {
-          ctx.fillStyle = isWhite ? '#fff' : '#000';
-        }
-
+        ctx.fillStyle = isWhite ? '#fff' : '#000';
         ctx.fillRect(col * cell, row * cell, cell, cell);
       }
     }

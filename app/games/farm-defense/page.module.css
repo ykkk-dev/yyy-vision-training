@@ -9,17 +9,9 @@
 
 .canvas {
   display: block;
-  cursor: crosshair;
+  cursor: none;
   width: 100%;
   height: 100%;
-}
-
-/* ── Flash overlay ────────────────────────────────────────────────────────────── */
-.flashOverlay {
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 5;
 }
 
 /* ── Header ───────────────────────────────────────────────────────────────────── */
@@ -110,6 +102,13 @@
 .timeSep {
   color: #444;
   font-size: 0.75rem;
+}
+
+.winCountdown {
+  color: #44ff44;
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
 }
 
 /* ── Settings button ──────────────────────────────────────────────────────────── */
@@ -390,4 +389,37 @@
 .restartBtn:hover,
 .menuBtn:hover {
   opacity: 0.85;
+}
+
+/* ── Win overlay ──────────────────────────────────────────────────────────────── */
+.winOverlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 20, 0, 0.85);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 200;
+}
+
+.winBox {
+  background: #0a1f0a;
+  border: 2px solid #44cc44;
+  border-radius: 20px;
+  padding: 3rem;
+  text-align: center;
+  min-width: 300px;
+  box-shadow: 0 0 40px rgba(68, 204, 68, 0.3);
+}
+
+.winTitle {
+  font-size: 2rem;
+  color: #44ff44;
+  margin-bottom: 0.75rem;
+}
+
+.winSub {
+  font-size: 1rem;
+  color: #aaa;
+  margin-bottom: 1.5rem;
 }

@@ -1,7 +1,8 @@
 import Link from 'next/link';
+import Image from 'next/image';
 import styles from './page.module.css';
 
-const GAMES = [
+const GAMES: { id: string; title: string; description: string; href: string; icon?: string; img?: string }[] = [
   {
     id: 'bubble-pop',
     title: '泡泡消消乐',
@@ -23,6 +24,13 @@ const GAMES = [
     icon: '🔢',
     href: '/games/schulte-grid',
   },
+  {
+    id: 'flappy-blazar',
+    title: 'Flappy 布莱泽',
+    description: '控制布莱泽奥特曼穿越障碍，点击或空格键让他飞翔',
+    img: '/assets/blazar_ultraman.png',
+    href: '/games/flappy-blazar',
+  },
 ];
 
 export default function HomePage() {
@@ -33,7 +41,11 @@ export default function HomePage() {
       <div className={styles.grid}>
         {GAMES.map((game) => (
           <Link key={game.id} href={game.href} className={styles.card}>
-            <div className={styles.cardIcon}>{game.icon}</div>
+            <div className={styles.cardIcon}>
+              {game.img
+                ? <Image src={game.img} alt={game.title} width={80} height={72} style={{ objectFit: 'contain' }} />
+                : game.icon}
+            </div>
             <h2 className={styles.cardTitle}>{game.title}</h2>
             <p className={styles.cardDesc}>{game.description}</p>
             <span className={styles.playBtn}>开始游戏</span>

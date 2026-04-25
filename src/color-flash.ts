@@ -9,7 +9,7 @@ class ColorFlashSystem {
   private timer = 0;
   private intervalMs = 5 * 60 * 1000;
 
-  readonly flashDuration = 10_000; // 10 seconds
+  readonly flashDuration = 5_000; // 5 seconds per flash sequence
 
   /** Start (or restart) the repeating timer. */
   start(minutes: number): void {
@@ -58,11 +58,11 @@ class ColorFlashSystem {
   getColor(): [number, number, number] | null {
     if (!this.isActive) return null;
     const elapsed = Date.now() - this.startTime;
-    const phase = Math.floor(elapsed / 500) % 5;
+    const phase = Math.floor(elapsed / 1000) % 5;
     switch (phase) {
-      case 0: case 3: return [210, 0, 0];        // red
-      case 1: case 4: return [0, 20, 210];       // blue
-      case 2:         return [160, 0, 210];      // red+blue = purple
+      case 0: case 3: return [220, 0, 0];        // red  (630 nm range — foveal cone stimulation)
+      case 1: case 4: return [0, 10, 220];       // blue (dichoptic complement)
+      case 2:         return [180, 0, 220];      // red+blue = purple (binocular fusion cue)
       default:        return null;
     }
   }

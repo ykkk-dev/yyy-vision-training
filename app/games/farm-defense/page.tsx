@@ -40,11 +40,11 @@ export default function FarmDefensePage() {
   const [chickens, setChickens] = useState(DEFAULT_SETTINGS.chickenCount);
   const [kills, setKills] = useState(0);
   const [gameOver, setGameOver] = useState(false);
+  const [gameWin, setGameWin] = useState(false);
   const [finalScore, setFinalScore] = useState(0);
   const [finalKills, setFinalKills] = useState(0);
   const [finalRoundSeconds, setFinalRoundSeconds] = useState(0);
   const [muted, setMuted] = useState(false);
-  const [flashColor, setFlashColor] = useState<[number, number, number] | null>(null);
 
   // Time tracking state
   const [roundSeconds, setRoundSeconds] = useState(0);
@@ -65,6 +65,7 @@ export default function FarmDefensePage() {
     setChickens(s.chickenCount);
     setKills(0);
     setGameOver(false);
+    setGameWin(false);
     roundSecondsRef.current = 0;
     setRoundSeconds(0);
     gameActiveRef.current = true;
@@ -138,20 +139,19 @@ export default function FarmDefensePage() {
       if (totalSecondsRef.current % 10 === 0) {
         saveTotalSeconds(totalSecondsRef.current);
       }
+      // Win condition: survived long enough
+      const winSecs = settingsRef.current.winMinutes * 60;
+      if (winSecs > 0 && roundSecondsRef.current >= winSecs) {
+        gameRef.current?.stop();
+        gameActiveRef.current = false;
+        setFinalRoundSeconds(roundSecondsRef.current);
+        setGameWin(true);
+        audio.stopBgMusic();
+      }
     }, 1000);
     return () => clearInterval(id);
   }, []);
 
-  // rAF loop for flash overlay colour
-  useEffect(() => {
-    let frame: number;
-    const tick = () => {
-      setFlashColor(colorFlash.getColor());
-      frame = requestAnimationFrame(tick);
-    };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-  }, []);
 
   function updateSetting<K extends keyof GameSettings>(key: K, value: GameSettings[K]) {
     const next = { ...settingsRef.current, [key]: value };
@@ -185,14 +185,6 @@ export default function FarmDefensePage() {
 
   return (
     <div className={styles.screen}>
-      {/* Background flash overlay */}
-      {flashColor && (
-        <div
-          className={styles.flashOverlay}
-          style={{ background: `rgba(${flashColor[0]},${flashColor[1]},${flashColor[2]},0.45)` }}
-        />
-      )}
-
       {/* Header */}
       <header className={styles.header}>
         <button className={styles.backBtn} onClick={handleBack}>← 返回</button>
@@ -211,7 +203,7 @@ export default function FarmDefensePage() {
             </span>
           </div>
 
-          {/* Row 2: round time / total time */}
+          {/* Row 2: round time / total time / win countdown */}
           <div className={styles.timeRow}>
             <span className={styles.timeItem}>
               <span className={styles.timeLabel}>本局</span>
@@ -222,6 +214,17 @@ export default function FarmDefensePage() {
               <span className={styles.timeLabel}>累计</span>
               <strong className={styles.timeValue}>{formatTime(totalSeconds)}</strong>
             </span>
+            {settings.winMinutes > 0 && (
+              <>
+                <span className={styles.timeSep}>|</span>
+                <span className={styles.timeItem}>
+                  <span className={styles.timeLabel}>胜利倒计时</span>
+                  <strong className={styles.winCountdown}>
+                    {formatTime(Math.max(0, settings.winMinutes * 60 - roundSeconds))}
+                  </strong>
+                </span>
+              </>
+            )}
           </div>
         </div>
       </header>
@@ -282,6 +285,13 @@ export default function FarmDefensePage() {
                 value={settings.bgSwitchMinutes}
                 onChange={(v) => updateSetting('bgSwitchMinutes', v)}
               />
+              <SettingSlider
+                label="胜利时间 分钟"
+                hint="坚持这么多分钟即获胜（0 = 无限制）"
+                min={0} max={60} step={1}
+                value={settings.winMinutes}
+                onChange={(v) => updateSetting('winMinutes', v)}
+              />
 
               <div className={styles.divider} />
 
@@ -314,6 +324,34 @@ export default function FarmDefensePage() {
               <div className={styles.gameOverStatItem}>
                 <span className={styles.gameOverStatLabel}>击杀狼</span>
                 <strong className={styles.gameOverValue}>{finalKills}</strong>
+              </div>
+              <div className={styles.gameOverStatItem}>
+                <span className={styles.gameOverStatLabel}>坚持时长</span>
+                <strong className={styles.gameOverValue}>{formatTime(finalRoundSeconds)}</strong>
+              </div>
+            </div>
+            <div className={styles.gameOverBtns}>
+              <button className={styles.restartBtn} onClick={handleRestart}>再来一次</button>
+              <button className={styles.menuBtn} onClick={handleBack}>返回菜单</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Win overlay */}
+      {gameWin && (
+        <div className={styles.winOverlay}>
+          <div className={styles.winBox}>
+            <h2 className={styles.winTitle}>农场保卫成功！</h2>
+            <p className={styles.winSub}>坚持了 {settings.winMinutes} 分钟，所有小鸡都平安 🎉</p>
+            <div className={styles.gameOverStats}>
+              <div className={styles.gameOverStatItem}>
+                <span className={styles.gameOverStatLabel}>最终得分</span>
+                <strong className={styles.gameOverValue}>{score}</strong>
+              </div>
+              <div className={styles.gameOverStatItem}>
+                <span className={styles.gameOverStatLabel}>击杀狼</span>
+                <strong className={styles.gameOverValue}>{kills}</strong>
               </div>
               <div className={styles.gameOverStatItem}>
                 <span className={styles.gameOverStatLabel}>坚持时长</span>

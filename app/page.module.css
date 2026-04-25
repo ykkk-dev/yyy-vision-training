@@ -52,6 +52,10 @@
 
 .cardIcon {
   font-size: 4rem;
+  height: 4.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   margin-bottom: 1rem;
 }
 
