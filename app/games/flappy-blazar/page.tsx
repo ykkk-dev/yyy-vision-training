@@ -213,12 +213,23 @@ export default function FlappyBlazarPage() {
 
               <div className={styles.settingSection}>
                 <label className={styles.settingLabel}>通道间距</label>
-                <p className={styles.settingHint}>柱子之间的空隙大小</p>
+                <p className={styles.settingHint}>柱子之间的空隙大小（越大越容易）</p>
                 <div className={styles.settingRow}>
-                  <input className={styles.slider} type="range" min={120} max={320} step={10}
+                  <input className={styles.slider} type="range" min={120} max={420} step={10}
                     value={settings.pipeGap}
                     onChange={(e) => handleSettingChange('pipeGap', +e.target.value)} />
                   <span className={styles.settingVal}>{settings.pipeGap}px</span>
+                </div>
+              </div>
+
+              <div className={styles.settingSection}>
+                <label className={styles.settingLabel}>柱子间隔</label>
+                <p className={styles.settingHint}>两根柱子之间的时间（越长越稀疏）</p>
+                <div className={styles.settingRow}>
+                  <input className={styles.slider} type="range" min={1200} max={4000} step={100}
+                    value={settings.pipeInterval}
+                    onChange={(e) => handleSettingChange('pipeInterval', +e.target.value)} />
+                  <span className={styles.settingVal}>{(settings.pipeInterval / 1000).toFixed(1)}s</span>
                 </div>
               </div>
 

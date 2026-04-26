@@ -6,14 +6,16 @@ import { audio } from '../audio';
 export interface GameSettings {
   pipeGap: number;          // vertical gap between pipes (px)
   pipeSpeed: number;        // pipe scroll speed (px/s)
+  pipeInterval: number;     // ms between consecutive pipes
   gravity: number;          // gravity acceleration (px/s²)
   bgSwitchMinutes: number;  // minutes between color-flash stimulation
   followLag: number;        // mouse-follow time constant in seconds (0 = instant)
 }
 
 export const DEFAULT_SETTINGS: GameSettings = {
-  pipeGap: 200,
+  pipeGap: 260,
   pipeSpeed: 220,
+  pipeInterval: 2400,
   gravity: 900,
   bgSwitchMinutes: 2,
   followLag: 0.35,
@@ -65,10 +67,10 @@ const PIPE_W           = 72;
 const PIPE_CAP_H       = 22;
 const PIPE_CAP_EXTRA   = 9;      // each side wider than pipe body
 const FIRST_PIPE_MS    = 2600;   // delay before first pipe
-const PIPE_INTERVAL_MS = 2000;   // ms between subsequent pipes
 const JUMP_VY          = -440;   // initial jump velocity (px/s)
 const PIPE_MARGIN      = 88;     // min gap from top/bottom edges
 const ARROW_SPEED      = 300;    // px/s for arrow-key movement (gravity-free mode)
+const ORB_X_OFFSET     = 150;    // orb is fixed this many px to the right of the character
 
 interface Pipe {
   x: number;
@@ -111,6 +113,7 @@ export class FlappyBlazarGame {
   // Pipe timing
   private pipeTimer = 0;
   private firstPipeDone = false;
+  private lastGapTop = -1;
 
   // Sprite
   private blazarSprite: HTMLCanvasElement | null = null;
@@ -257,6 +260,7 @@ export class FlappyBlazarGame {
     this._charVy     = 0;
     this.pipeTimer   = 0;
     this.firstPipeDone = false;
+    this.lastGapTop    = -1;
     this.groundScroll  = 0;
     this.cb.onScoreChange(0);
   }
@@ -285,9 +289,11 @@ export class FlappyBlazarGame {
   private step(dt: number) {
     // Orb cursor always updates
     this._orbPhase += dt * 2.4;
-    if (this._cursorX > 0 && Math.random() < 0.6) {
+    // Orb X is always fixed relative to character; only Y follows the mouse.
+    const orbX = this.W * BLAZAR_X_RATIO + ORB_X_OFFSET;
+    if (this._cursorY > 0 && Math.random() < 0.6) {
       this._orbParticles.push({
-        x: this._cursorX, y: this._cursorY,
+        x: orbX, y: this._cursorY,
         vx: (Math.random() - 0.5) * 55, vy: (Math.random() - 0.5) * 55,
         life: 1, size: 2 + Math.random() * 3,
       });
@@ -340,7 +346,7 @@ export class FlappyBlazarGame {
 
     // Pipe spawning
     this.pipeTimer += dt * 1000;
-    const interval = this.firstPipeDone ? PIPE_INTERVAL_MS : FIRST_PIPE_MS;
+    const interval = this.firstPipeDone ? this.settings.pipeInterval : FIRST_PIPE_MS;
     if (this.pipeTimer >= interval) {
       this.pipeTimer = 0;
       this.firstPipeDone = true;
@@ -365,7 +371,21 @@ export class FlappyBlazarGame {
   private spawnPipe() {
     const minTop = PIPE_MARGIN;
     const maxTop = this.H - GROUND_H - this.settings.pipeGap - PIPE_MARGIN;
-    const gapTop = minTop + Math.random() * Math.max(0, maxTop - minTop);
+    const range  = Math.max(0, maxTop - minTop);
+
+    let gapTop: number;
+    if (this.lastGapTop < 0 || range === 0) {
+      gapTop = minTop + Math.random() * range;
+    } else {
+      // Limit how far the gap centre can jump between consecutive pipes.
+      // Cap at 38% of the total range so kids can react in time.
+      const maxJump = range * 0.38;
+      const lo = Math.max(minTop, this.lastGapTop - maxJump);
+      const hi = Math.min(maxTop, this.lastGapTop + maxJump);
+      gapTop = lo + Math.random() * (hi - lo);
+    }
+
+    this.lastGapTop = gapTop;
     this.pipes.push({ x: this.W + 20, gapTop, scored: false });
   }
 
@@ -566,8 +586,10 @@ export class FlappyBlazarGame {
   }
 
   private drawCursor(ctx: CanvasRenderingContext2D) {
-    const cx = this._cursorX, cy = this._cursorY;
-    if (cx < 0) return;
+    // Orb X is always fixed relative to the character; only Y follows the mouse.
+    const cx = this.W * BLAZAR_X_RATIO + ORB_X_OFFSET;
+    const cy = this._cursorY;
+    if (cy < 0) return;
 
     // Particle trail
     for (const p of this._orbParticles) {
@@ -587,18 +609,37 @@ export class FlappyBlazarGame {
     if (this.settings.gravity === 0 && this.started && !this.dead) {
       const blazarX = this.W * BLAZAR_X_RATIO;
       const blazarY = this.y;
-      const tetherAlpha = 0.35 + Math.sin(this._orbPhase * 3) * 0.1;
+      // Start the line just past the character's right edge (sprite half-width ≈ 50px)
+      // so the tether never overlaps the character body.
+      const tetherStartX = blazarX + 54;
+      const dashOffset = -this._orbPhase * 12;
+
+      // Pass 1: thick dark outline — visible on both white and black checkerboard cells
       ctx.save();
-      ctx.globalAlpha = tetherAlpha;
-      ctx.strokeStyle = '#44eeff';
-      ctx.lineWidth = 1.5;
+      ctx.globalAlpha = 0.7;
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.85)';
+      ctx.lineWidth = 5;
       ctx.setLineDash([6, 8]);
-      ctx.lineDashOffset = -this._orbPhase * 12;
-      ctx.shadowColor = '#00ffff';
-      ctx.shadowBlur = 8;
+      ctx.lineDashOffset = dashOffset;
       ctx.beginPath();
       ctx.moveTo(cx, cy);
-      ctx.lineTo(blazarX, blazarY);
+      ctx.lineTo(tetherStartX, blazarY);
+      ctx.stroke();
+      ctx.restore();
+
+      // Pass 2: bright cyan core
+      const tetherAlpha = 0.88 + Math.sin(this._orbPhase * 3) * 0.08;
+      ctx.save();
+      ctx.globalAlpha = tetherAlpha;
+      ctx.strokeStyle = '#00ffee';
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([6, 8]);
+      ctx.lineDashOffset = dashOffset;
+      ctx.shadowColor = '#00ffff';
+      ctx.shadowBlur = 18;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(tetherStartX, blazarY);
       ctx.stroke();
       ctx.restore();
     }
