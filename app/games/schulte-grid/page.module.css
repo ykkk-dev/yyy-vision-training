@@ -1,8 +1,7 @@
 /* ── Layout ───────────────────────────────────────────────────────────────────── */
 .screen {
-  position: relative;
-  width: 100vw;
-  height: 100vh;
+  position: fixed;
+  inset: 0;
   background: #07071a;
   overflow: hidden;
   display: flex;

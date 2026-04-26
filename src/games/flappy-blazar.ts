@@ -8,6 +8,7 @@ export interface GameSettings {
   pipeSpeed: number;        // pipe scroll speed (px/s)
   gravity: number;          // gravity acceleration (px/s²)
   bgSwitchMinutes: number;  // minutes between color-flash stimulation
+  followLag: number;        // mouse-follow time constant in seconds (0 = instant)
 }
 
 export const DEFAULT_SETTINGS: GameSettings = {
@@ -15,6 +16,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   pipeSpeed: 220,
   gravity: 900,
   bgSwitchMinutes: 2,
+  followLag: 0.35,
 };
 
 const SETTINGS_KEY    = 'vt-flappy-blazar-settings';
@@ -58,7 +60,7 @@ export interface GameCallbacks {
 const BLAZAR_X_RATIO   = 0.22;   // fixed horizontal position ratio
 const BLAZAR_R         = 26;     // draw radius (px)
 const HIT_R            = 19;     // collision radius (slightly smaller for fairness)
-const GROUND_H         = 38;     // energy-floor strip height
+const GROUND_H         = 0;      // no ground strip — checkerboard fills full screen
 const PIPE_W           = 72;
 const PIPE_CAP_H       = 22;
 const PIPE_CAP_EXTRA   = 9;      // each side wider than pipe body
@@ -66,11 +68,21 @@ const FIRST_PIPE_MS    = 2600;   // delay before first pipe
 const PIPE_INTERVAL_MS = 2000;   // ms between subsequent pipes
 const JUMP_VY          = -440;   // initial jump velocity (px/s)
 const PIPE_MARGIN      = 88;     // min gap from top/bottom edges
+const ARROW_SPEED      = 300;    // px/s for arrow-key movement (gravity-free mode)
 
 interface Pipe {
   x: number;
   gapTop: number;
   scored: boolean;
+}
+
+interface OrbParticle {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  life: number;   // 1 → 0
+  size: number;
 }
 
 // ── FlappyBlazarGame ──────────────────────────────────────────────────────────
@@ -111,11 +123,26 @@ export class FlappyBlazarGame {
   private readonly cell = 32;
   private readonly flickerHz = 3;
 
+  // Arrow key state (gravity-free mode)
+  private _upHeld   = false;
+  private _downHeld = false;
+
+  // Gravity-free motion
+  private _charVy   = 0;  // visual vertical velocity for tilt (gravity-free mode)
+
+  // Cursor orb
+  private _cursorX  = -999;
+  private _cursorY  = -999;
+  private _orbPhase = 0;
+  private _orbParticles: OrbParticle[] = [];
+
   // Event handler references (for cleanup)
-  private _onResize: () => void;
-  private _onClick: () => void;
-  private _onTouch: (e: TouchEvent) => void;
-  private _onKey: (e: KeyboardEvent) => void;
+  private _onResize:    () => void;
+  private _onClick:     () => void;
+  private _onTouch:     (e: TouchEvent) => void;
+  private _onKey:       (e: KeyboardEvent) => void;
+  private _onKeyUp:     (e: KeyboardEvent) => void;
+  private _onMouseMove: (e: MouseEvent) => void;
 
   constructor(canvas: HTMLCanvasElement, cb: GameCallbacks, settings: GameSettings = DEFAULT_SETTINGS) {
     this.canvas = canvas;
@@ -126,13 +153,52 @@ export class FlappyBlazarGame {
     this._onResize = () => this.resize();
     this._onClick  = () => this.tap();
     this._onTouch  = (e) => { e.preventDefault(); this.tap(); };
-    this._onKey    = (e) => { if (e.code === 'Space') { e.preventDefault(); this.tap(); } };
+    this._onKey    = (e) => {
+      if (e.code === 'Space') {
+        e.preventDefault();
+        this.tap();
+      } else if (e.code === 'ArrowUp') {
+        e.preventDefault();
+        if (this.settings.gravity > 0) {
+          this.tap();
+        } else {
+          if (this.dead) return;
+          if (!this.started) { this.started = true; this.pipeTimer = 0; }
+          this._upHeld = true;
+        }
+      } else if (e.code === 'ArrowDown') {
+        e.preventDefault();
+        if (this.settings.gravity === 0) {
+          if (this.dead) return;
+          if (!this.started) { this.started = true; this.pipeTimer = 0; }
+          this._downHeld = true;
+        }
+      }
+    };
+    this._onKeyUp = (e) => {
+      if (e.code === 'ArrowUp')   this._upHeld   = false;
+      if (e.code === 'ArrowDown') this._downHeld = false;
+    };
+    this._onMouseMove = (e) => {
+      const rect = this.canvas.getBoundingClientRect();
+      this._cursorX = e.clientX - rect.left;
+      this._cursorY = e.clientY - rect.top;
+
+      // Start game on mouse move in gravity-free mode; actual position tracking
+      // happens in step() with smooth follow so the lag is frame-rate independent.
+      if (this.settings.gravity === 0 && !this.dead && !this.started) {
+        this.started = true;
+        this.pipeTimer = 0;
+      }
+    };
 
     this.resize();
     window.addEventListener('resize', this._onResize);
     canvas.addEventListener('click', this._onClick);
     canvas.addEventListener('touchstart', this._onTouch, { passive: false });
+    canvas.addEventListener('mousemove', this._onMouseMove);
     window.addEventListener('keydown', this._onKey);
+    window.addEventListener('keyup',   this._onKeyUp);
 
     colorFlash.start(settings.bgSwitchMinutes);
     audio.startBgMusic();
@@ -168,8 +234,13 @@ export class FlappyBlazarGame {
   }
 
   private resize() {
-    this.canvas.width  = window.innerWidth;
-    this.canvas.height = window.innerHeight;
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    this.canvas.width  = w;
+    this.canvas.height = h;
+    // Inline style makes CSS display size identical to drawing surface — no gap possible.
+    this.canvas.style.width  = `${w}px`;
+    this.canvas.style.height = `${h}px`;
     this.y = Math.max(BLAZAR_R, Math.min(this.H - GROUND_H - BLAZAR_R, this.y || (this.H - GROUND_H) / 2));
   }
 
@@ -182,6 +253,7 @@ export class FlappyBlazarGame {
     this.dead        = false;
     this.deathFlash  = 0;
     this.bobPhase    = 0;
+    this._charVy     = 0;
     this.pipeTimer   = 0;
     this.firstPipeDone = false;
     this.groundScroll  = 0;
@@ -189,11 +261,12 @@ export class FlappyBlazarGame {
   }
 
   private tap() {
-    if (this.dead) return; // React overlay handles restart
+    if (this.dead) return;
     if (!this.started) { this.started = true; this.pipeTimer = 0; }
-    this.vy = JUMP_VY;
-    // small flap sound via playPop
-    audio.playPop(0);
+    if (this.settings.gravity > 0) {
+      this.vy = JUMP_VY;
+      audio.playPop(0);
+    }
   }
 
   private loop(t: number) {
@@ -206,9 +279,25 @@ export class FlappyBlazarGame {
   }
 
   private step(dt: number) {
+    // Orb cursor always updates
+    this._orbPhase += dt * 2.4;
+    if (this._cursorX > 0 && Math.random() < 0.6) {
+      this._orbParticles.push({
+        x: this._cursorX, y: this._cursorY,
+        vx: (Math.random() - 0.5) * 55, vy: (Math.random() - 0.5) * 55,
+        life: 1, size: 2 + Math.random() * 3,
+      });
+    }
+    for (const p of this._orbParticles) {
+      p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt * 3.5;
+    }
+    this._orbParticles = this._orbParticles.filter(p => p.life > 0);
+
     if (!this.started) {
+      const prevY = this.y;
       this.bobPhase += dt * 2;
       this.y = (this.H - GROUND_H) / 2 + Math.sin(this.bobPhase) * 12;
+      this._charVy = (this.y - prevY) / dt;
       return;
     }
     if (this.dead) {
@@ -217,14 +306,30 @@ export class FlappyBlazarGame {
     }
 
     // Physics
-    this.vy += this.settings.gravity * dt;
-    this.y  += this.vy * dt;
+    if (this.settings.gravity === 0) {
+      this.vy = 0;
+      const prevY = this.y;
 
-    // Ceiling bounce
-    if (this.y - BLAZAR_R <= 0) { this.y = BLAZAR_R; this.vy = 0; }
+      // Arrow keys: direct control (no lag)
+      if (this._upHeld)   this.y -= ARROW_SPEED * dt;
+      if (this._downHeld) this.y += ARROW_SPEED * dt;
 
-    // Ground kill
-    if (this.y + BLAZAR_R >= this.H - GROUND_H) { this.die(); return; }
+      // Mouse: smooth exponential follow toward cursor
+      if (this._cursorX >= 0) {
+        const targetY = Math.max(BLAZAR_R, Math.min(this.H - GROUND_H - BLAZAR_R, this._cursorY));
+        const lag = this.settings.followLag;
+        const alpha = lag > 0 ? 1 - Math.exp(-dt / lag) : 1;
+        this.y += (targetY - this.y) * alpha;
+      }
+
+      this.y = Math.max(BLAZAR_R, Math.min(this.H - GROUND_H - BLAZAR_R, this.y));
+      this._charVy = (this.y - prevY) / dt;
+    } else {
+      this.vy += this.settings.gravity * dt;
+      this.y  += this.vy * dt;
+      if (this.y - BLAZAR_R <= 0) { this.y = BLAZAR_R; this.vy = 0; }
+      if (this.y + BLAZAR_R >= this.H - GROUND_H) { this.die(); return; }
+    }
 
     // Ground scroll animation
     this.groundScroll = (this.groundScroll + this.settings.pipeSpeed * dt) % 60;
@@ -246,7 +351,7 @@ export class FlappyBlazarGame {
         p.scored = true;
         this.score++;
         this.cb.onScoreChange(this.score);
-        audio.playPop(Math.min(this.score, 5));
+        audio.playBlazarScore(this.score);
       }
       if (this.collidesWithPipe(p, blazarX)) { this.die(); return; }
     }
@@ -284,7 +389,8 @@ export class FlappyBlazarGame {
     this.drawBackground(ctx, W, H);
     this.drawGround(ctx, W, H);
     this.drawPipes(ctx, H);
-    this.drawBlazar(ctx, W * BLAZAR_X_RATIO, this.y, this.vy);
+    this.drawBlazar(ctx, W * BLAZAR_X_RATIO, this.y,
+      this.settings.gravity === 0 ? this._charVy : this.vy);
 
     if (!this.started && !this.dead) {
       ctx.fillStyle = 'rgba(0,0,0,0.48)';
@@ -292,12 +398,17 @@ export class FlappyBlazarGame {
       ctx.textAlign = 'center';
       ctx.fillStyle = '#fff';
       ctx.font = 'bold 26px sans-serif';
-      ctx.fillText('点击 / 空格  开始飞翔', W / 2, (H - GROUND_H) / 2 - 18);
+      const hint = this.settings.gravity === 0
+        ? '↑↓ 方向键 / 移动鼠标  开始飞翔'
+        : '点击 / 空格  开始飞翔';
+      ctx.fillText(hint, W / 2, (H - GROUND_H) / 2 - 18);
       ctx.font = '16px sans-serif';
       ctx.fillStyle = '#ccc';
       ctx.fillText('布莱泽奥特曼 — Flappy Blazar', W / 2, (H - GROUND_H) / 2 + 16);
       ctx.textAlign = 'left';
     }
+
+    this.drawCursor(ctx);
   }
 
   private drawBackground(ctx: CanvasRenderingContext2D, W: number, H: number) {
@@ -450,6 +561,85 @@ export class FlappyBlazarGame {
     ctx.restore();
   }
 
+  private drawCursor(ctx: CanvasRenderingContext2D) {
+    const cx = this._cursorX, cy = this._cursorY;
+    if (cx < 0) return;
+
+    // Particle trail
+    for (const p of this._orbParticles) {
+      const alpha = p.life * 0.7;
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = `hsl(${180 + p.life * 60}, 100%, 75%)`;
+      ctx.shadowColor = '#00ffff';
+      ctx.shadowBlur = 6;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size * p.life, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Energy tether to character (gravity-free mode only, while playing)
+    if (this.settings.gravity === 0 && this.started && !this.dead) {
+      const blazarX = this.W * BLAZAR_X_RATIO;
+      const blazarY = this.y;
+      const tetherAlpha = 0.35 + Math.sin(this._orbPhase * 3) * 0.1;
+      ctx.save();
+      ctx.globalAlpha = tetherAlpha;
+      ctx.strokeStyle = '#44eeff';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([6, 8]);
+      ctx.lineDashOffset = -this._orbPhase * 12;
+      ctx.shadowColor = '#00ffff';
+      ctx.shadowBlur = 8;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(blazarX, blazarY);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Outer aura — blue-purple halo
+    const pulse = 1 + Math.sin(this._orbPhase) * 0.18;
+    const auraR = 22 * pulse;
+    const aura = ctx.createRadialGradient(cx, cy, 0, cx, cy, auraR);
+    aura.addColorStop(0,   'rgba(80, 160, 255, 0.22)');
+    aura.addColorStop(0.5, 'rgba(120, 60, 255, 0.14)');
+    aura.addColorStop(1,   'rgba(80, 0, 200, 0)');
+    ctx.save();
+    ctx.fillStyle = aura;
+    ctx.beginPath();
+    ctx.arc(cx, cy, auraR, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // Mid ring — teal glow
+    const ringR = 10 * pulse;
+    ctx.save();
+    ctx.strokeStyle = `rgba(0, 240, 220, ${0.55 + Math.sin(this._orbPhase) * 0.2})`;
+    ctx.lineWidth = 1.5;
+    ctx.shadowColor = '#00f0dc';
+    ctx.shadowBlur = 10;
+    ctx.beginPath();
+    ctx.arc(cx, cy, ringR, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+
+    // Core — bright white-cyan center
+    const coreGrad = ctx.createRadialGradient(cx, cy, 0, cx, cy, 7);
+    coreGrad.addColorStop(0,   '#ffffff');
+    coreGrad.addColorStop(0.3, '#88ffff');
+    coreGrad.addColorStop(1,   'rgba(0, 200, 255, 0)');
+    ctx.save();
+    ctx.shadowColor = '#00eeff';
+    ctx.shadowBlur  = 18;
+    ctx.fillStyle   = coreGrad;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
   // ── Lifecycle ─────────────────────────────────────────────────────────────────
 
   destroy() {
@@ -458,7 +648,9 @@ export class FlappyBlazarGame {
     window.removeEventListener('resize', this._onResize);
     this.canvas.removeEventListener('click', this._onClick);
     this.canvas.removeEventListener('touchstart', this._onTouch);
+    this.canvas.removeEventListener('mousemove', this._onMouseMove);
     window.removeEventListener('keydown', this._onKey);
+    window.removeEventListener('keyup',   this._onKeyUp);
     colorFlash.stop();
     audio.stopBgMusic();
   }

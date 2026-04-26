@@ -193,6 +193,70 @@ export class AudioManager {
     noise.start(t); noise.stop(t + 0.2);
   }
 
+  /** Blazar score — energy beam whoosh + crystal resonance, escalates with score */
+  playBlazarScore(score: number) {
+    const ctx = this.getCtx();
+    const t = ctx.currentTime;
+
+    // Rising energy sweep — Spiral Burrade feel
+    const sweepOsc = ctx.createOscillator();
+    sweepOsc.type = 'sawtooth';
+    const baseFreq = 180 + Math.min(score, 20) * 18;
+    sweepOsc.frequency.setValueAtTime(baseFreq, t);
+    sweepOsc.frequency.exponentialRampToValueAtTime(baseFreq * 6, t + 0.18);
+
+    const sweepFilter = ctx.createBiquadFilter();
+    sweepFilter.type = 'bandpass';
+    sweepFilter.frequency.setValueAtTime(400, t);
+    sweepFilter.frequency.exponentialRampToValueAtTime(2400, t + 0.18);
+    sweepFilter.Q.value = 2.5;
+
+    const sweepEnv = ctx.createGain();
+    sweepEnv.gain.setValueAtTime(0.28, t);
+    sweepEnv.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+
+    sweepOsc.connect(sweepFilter);
+    sweepFilter.connect(sweepEnv);
+    sweepEnv.connect(this.gain);
+    sweepOsc.start(t); sweepOsc.stop(t + 0.25);
+
+    // Crystal resonance — Blazar Stone shimmer
+    const crystalFreqs = [1047, 1319, 1568];
+    crystalFreqs.forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.value = freq * (1 + i * 0.004); // slight detune for shimmer
+      const env = ctx.createGain();
+      const st = t + i * 0.018;
+      env.gain.setValueAtTime(0, st);
+      env.gain.linearRampToValueAtTime(0.14, st + 0.012);
+      env.gain.exponentialRampToValueAtTime(0.001, st + 0.28);
+      osc.connect(env);
+      env.connect(this.gain);
+      osc.start(st); osc.stop(st + 0.32);
+    });
+
+    // Milestone chord burst at score 5, 10, 15 …
+    if (score > 0 && score % 5 === 0) {
+      const milestoneFreqs = score % 10 === 0
+        ? [523, 659, 784, 1047, 1319]   // big burst every 10
+        : [523, 659, 784, 1047];         // smaller burst every 5
+      milestoneFreqs.forEach((freq, i) => {
+        const osc = ctx.createOscillator();
+        osc.type = 'triangle';
+        osc.frequency.value = freq;
+        const env = ctx.createGain();
+        const st = t + 0.08 + i * 0.055;
+        env.gain.setValueAtTime(0, st);
+        env.gain.linearRampToValueAtTime(0.22, st + 0.02);
+        env.gain.exponentialRampToValueAtTime(0.001, st + 0.35);
+        osc.connect(env);
+        env.connect(this.gain);
+        osc.start(st); osc.stop(st + 0.4);
+      });
+    }
+  }
+
   /** Combo milestone — ascending chime */
   playCombo(level: number) {
     if (level < 3) return;

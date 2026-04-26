@@ -211,15 +211,35 @@ export default function FlappyBlazarPage() {
 
               <div className={styles.settingSection}>
                 <label className={styles.settingLabel}>重力强度</label>
-                <p className={styles.settingHint}>下落加速度</p>
+                <p className={styles.settingHint}>
+                  {settings.gravity === 0
+                    ? '无重力模式：↑↓方向键 / 鼠标控制'
+                    : '下落加速度（0 = 无重力，用方向键/鼠标控制）'}
+                </p>
                 <div className={styles.settingRow}>
                   <input
                     className={styles.slider}
-                    type="range" min={400} max={1500} step={50}
+                    type="range" min={0} max={1500} step={50}
                     value={settings.gravity}
                     onChange={(e) => handleSettingChange('gravity', +e.target.value)}
                   />
-                  <span className={styles.settingVal}>{settings.gravity}</span>
+                  <span className={styles.settingVal}>{settings.gravity === 0 ? '无重力' : settings.gravity}</span>
+                </div>
+              </div>
+
+              <div className={styles.settingSection}>
+                <label className={styles.settingLabel}>鼠标跟随延迟</label>
+                <p className={styles.settingHint}>无重力模式下角色跟随鼠标的平滑程度（0 = 即时）</p>
+                <div className={styles.settingRow}>
+                  <input
+                    className={styles.slider}
+                    type="range" min={0} max={1.5} step={0.05}
+                    value={settings.followLag}
+                    onChange={(e) => handleSettingChange('followLag', +e.target.value)}
+                  />
+                  <span className={styles.settingVal}>
+                    {settings.followLag === 0 ? '即时' : `${settings.followLag.toFixed(2)}s`}
+                  </span>
                 </div>
               </div>
 
