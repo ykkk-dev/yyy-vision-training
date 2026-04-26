@@ -51,7 +51,8 @@ export default function SchulteGridPage() {
 
   const [settings, setSettings] = useState<GameSettings>(DEFAULT_SETTINGS);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [muted, setMuted] = useState(false);
+  const [bgmMuted, setBgmMuted] = useState(false);
+  const [sfxMuted, setSfxMuted] = useState(false);
   const [flashColor, setFlashColor] = useState<[number, number, number] | null>(null);
 
   // Completion overlay state
@@ -93,13 +94,14 @@ export default function SchulteGridPage() {
 
     game.start();
     gameRef.current = game;
-    if (!audio.muted) audio.startBgMusic();
+    audio.startBgMusic();
   }
 
   // Mount
   useEffect(() => {
     audio.loadMutedState();
-    setMuted(audio.muted);
+    setBgmMuted(audio.bgmMuted);
+    setSfxMuted(audio.sfxMuted);
 
     const s = loadSettings();
     settingsRef.current = s;
@@ -167,12 +169,19 @@ export default function SchulteGridPage() {
     launchGame(next);
   }
 
-  function toggleSound() {
-    audio.setMuted(!audio.muted);
-    setMuted(audio.muted);
-    if (!audio.muted) audio.startBgMusic();
-    else audio.stopBgMusic();
-  }
+  function toggleBgm() { audio.setBgmMuted(!audio.bgmMuted); setBgmMuted(audio.bgmMuted); }
+  function toggleSfx() { audio.setSfxMuted(!audio.sfxMuted); setSfxMuted(audio.sfxMuted); }
+
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => { if (e.key === 'Escape') setSettingsOpen(p => !p); };
+    window.addEventListener('keydown', h);
+    return () => window.removeEventListener('keydown', h);
+  }, []);
+
+  useEffect(() => {
+    if (settingsOpen) gameRef.current?.pause();
+    else              gameRef.current?.resume();
+  }, [settingsOpen]);
 
   function handleBack() {
     saveTotalSeconds(totalSecondsRef.current);
@@ -348,13 +357,17 @@ export default function SchulteGridPage() {
               <div className={styles.divider} />
 
               <div className={styles.soundRow}>
+                <span className={styles.soundLabel}>背景音乐</span>
+                <button className={[styles.soundBtn, bgmMuted ? styles.soundMuted : ''].join(' ')} onClick={toggleBgm}>
+                  <span>{bgmMuted ? '🔇' : '🎵'}</span>
+                  <span>{bgmMuted ? '已关闭' : '已开启'}</span>
+                </button>
+              </div>
+              <div className={styles.soundRow} style={{ marginTop: '0.6rem' }}>
                 <span className={styles.soundLabel}>音效</span>
-                <button
-                  className={[styles.soundBtn, muted ? styles.soundMuted : ''].join(' ')}
-                  onClick={toggleSound}
-                >
-                  <span>{muted ? '🔇' : '🔊'}</span>
-                  <span>{muted ? '已关闭' : '已开启'}</span>
+                <button className={[styles.soundBtn, sfxMuted ? styles.soundMuted : ''].join(' ')} onClick={toggleSfx}>
+                  <span>{sfxMuted ? '🔇' : '🔊'}</span>
+                  <span>{sfxMuted ? '已关闭' : '已开启'}</span>
                 </button>
               </div>
             </div>

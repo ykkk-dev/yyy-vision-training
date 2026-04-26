@@ -27,9 +27,9 @@ function formatTime(seconds: number): string {
 
 export default function FlappyBlazarPage() {
   const router = useRouter();
-  const canvasRef    = useRef<HTMLCanvasElement>(null);
-  const gameRef      = useRef<FlappyBlazarGame | null>(null);
-  const settingsRef  = useRef<GameSettings>(DEFAULT_SETTINGS);
+  const canvasRef   = useRef<HTMLCanvasElement>(null);
+  const gameRef     = useRef<FlappyBlazarGame | null>(null);
+  const settingsRef = useRef<GameSettings>(DEFAULT_SETTINGS);
 
   const [settings,     setSettings]     = useState<GameSettings>(DEFAULT_SETTINGS);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -37,7 +37,9 @@ export default function FlappyBlazarPage() {
   const [highScore,    setHighScore]    = useState(0);
   const [gameOver,     setGameOver]     = useState(false);
   const [finalScore,   setFinalScore]   = useState(0);
-  const [muted,        setMuted]        = useState(false);
+  const [isNewRecord,  setIsNewRecord]  = useState(false);
+  const [bgmMuted,     setBgmMuted]     = useState(false);
+  const [sfxMuted,     setSfxMuted]     = useState(false);
 
   const [roundSeconds, setRoundSeconds] = useState(0);
   const [totalSeconds, setTotalSeconds] = useState(0);
@@ -52,6 +54,7 @@ export default function FlappyBlazarPage() {
 
     setScore(0);
     setGameOver(false);
+    setIsNewRecord(false);
     roundSecondsRef.current = 0;
     setRoundSeconds(0);
     gameActiveRef.current = true;
@@ -66,9 +69,11 @@ export default function FlappyBlazarPage() {
           gameActiveRef.current = false;
 
           const hs = loadHighScore();
-          if (sc > hs) {
+          const newRecord = sc > hs;
+          if (newRecord) {
             saveHighScore(sc);
             setHighScore(sc);
+            setIsNewRecord(true);
           }
           saveTotalSeconds(totalSecondsRef.current);
         },
@@ -78,19 +83,21 @@ export default function FlappyBlazarPage() {
     gameRef.current = game;
   }
 
+  // Mount
   useEffect(() => {
     const saved = loadSettings();
     const hs    = loadHighScore();
     const ts    = loadTotalSeconds();
-    const wasMuted = localStorage.getItem('vt-audio-muted') === '1';
 
     settingsRef.current = saved;
     setSettings(saved);
     setHighScore(hs);
     totalSecondsRef.current = ts;
     setTotalSeconds(ts);
-    setMuted(wasMuted);
+
     audio.loadMutedState();
+    setBgmMuted(audio.bgmMuted);
+    setSfxMuted(audio.sfxMuted);
 
     launchGame(saved);
 
@@ -111,6 +118,21 @@ export default function FlappyBlazarPage() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // ESC toggles settings
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSettingsOpen(prev => !prev);
+    };
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+  }, []);
+
+  // Pause / resume when settings panel opens / closes
+  useEffect(() => {
+    if (settingsOpen) gameRef.current?.pause();
+    else              gameRef.current?.resume();
+  }, [settingsOpen]);
+
   function handleSettingChange(key: keyof GameSettings, value: number) {
     const next = { ...settingsRef.current, [key]: value };
     settingsRef.current = next;
@@ -129,11 +151,19 @@ export default function FlappyBlazarPage() {
     launchGame(settingsRef.current);
   }
 
-  function toggleMute() {
-    const next = !muted;
-    setMuted(next);
-    audio.setMuted(next);
+  function toggleBgm() {
+    const next = !audio.bgmMuted;
+    audio.setBgmMuted(next);
+    setBgmMuted(next);
   }
+
+  function toggleSfx() {
+    const next = !audio.sfxMuted;
+    audio.setSfxMuted(next);
+    setSfxMuted(next);
+  }
+
+  function closeSettings() { setSettingsOpen(false); }
 
   return (
     <div className={styles.screen}>
@@ -173,11 +203,11 @@ export default function FlappyBlazarPage() {
       {/* Settings panel */}
       {settingsOpen && (
         <>
-          <div className={styles.backdrop} onClick={() => setSettingsOpen(false)} />
+          <div className={styles.backdrop} onClick={closeSettings} />
           <div className={styles.panel}>
             <div className={styles.panelHeader}>
               <span className={styles.panelTitle}>游戏设置</span>
-              <button className={styles.closeBtn} onClick={() => setSettingsOpen(false)}>✕</button>
+              <button className={styles.closeBtn} onClick={closeSettings}>✕</button>
             </div>
             <div className={styles.panelBody}>
 
@@ -185,12 +215,9 @@ export default function FlappyBlazarPage() {
                 <label className={styles.settingLabel}>通道间距</label>
                 <p className={styles.settingHint}>柱子之间的空隙大小</p>
                 <div className={styles.settingRow}>
-                  <input
-                    className={styles.slider}
-                    type="range" min={120} max={320} step={10}
+                  <input className={styles.slider} type="range" min={120} max={320} step={10}
                     value={settings.pipeGap}
-                    onChange={(e) => handleSettingChange('pipeGap', +e.target.value)}
-                  />
+                    onChange={(e) => handleSettingChange('pipeGap', +e.target.value)} />
                   <span className={styles.settingVal}>{settings.pipeGap}px</span>
                 </div>
               </div>
@@ -199,12 +226,9 @@ export default function FlappyBlazarPage() {
                 <label className={styles.settingLabel}>柱子速度</label>
                 <p className={styles.settingHint}>障碍物横向移动速度</p>
                 <div className={styles.settingRow}>
-                  <input
-                    className={styles.slider}
-                    type="range" min={100} max={400} step={20}
+                  <input className={styles.slider} type="range" min={100} max={400} step={20}
                     value={settings.pipeSpeed}
-                    onChange={(e) => handleSettingChange('pipeSpeed', +e.target.value)}
-                  />
+                    onChange={(e) => handleSettingChange('pipeSpeed', +e.target.value)} />
                   <span className={styles.settingVal}>{settings.pipeSpeed}</span>
                 </div>
               </div>
@@ -217,12 +241,9 @@ export default function FlappyBlazarPage() {
                     : '下落加速度（0 = 无重力，用方向键/鼠标控制）'}
                 </p>
                 <div className={styles.settingRow}>
-                  <input
-                    className={styles.slider}
-                    type="range" min={0} max={1500} step={50}
+                  <input className={styles.slider} type="range" min={0} max={1500} step={50}
                     value={settings.gravity}
-                    onChange={(e) => handleSettingChange('gravity', +e.target.value)}
-                  />
+                    onChange={(e) => handleSettingChange('gravity', +e.target.value)} />
                   <span className={styles.settingVal}>{settings.gravity === 0 ? '无重力' : settings.gravity}</span>
                 </div>
               </div>
@@ -231,12 +252,9 @@ export default function FlappyBlazarPage() {
                 <label className={styles.settingLabel}>鼠标跟随延迟</label>
                 <p className={styles.settingHint}>无重力模式下角色跟随鼠标的平滑程度（0 = 即时）</p>
                 <div className={styles.settingRow}>
-                  <input
-                    className={styles.slider}
-                    type="range" min={0} max={1.5} step={0.05}
+                  <input className={styles.slider} type="range" min={0} max={1.5} step={0.05}
                     value={settings.followLag}
-                    onChange={(e) => handleSettingChange('followLag', +e.target.value)}
-                  />
+                    onChange={(e) => handleSettingChange('followLag', +e.target.value)} />
                   <span className={styles.settingVal}>
                     {settings.followLag === 0 ? '即时' : `${settings.followLag.toFixed(2)}s`}
                   </span>
@@ -249,12 +267,9 @@ export default function FlappyBlazarPage() {
                 <label className={styles.settingLabel}>色彩闪烁间隔</label>
                 <p className={styles.settingHint}>弱视刺激间隔（分钟）</p>
                 <div className={styles.settingRow}>
-                  <input
-                    className={styles.slider}
-                    type="range" min={1} max={10} step={1}
+                  <input className={styles.slider} type="range" min={1} max={10} step={1}
                     value={settings.bgSwitchMinutes}
-                    onChange={(e) => handleSettingChange('bgSwitchMinutes', +e.target.value)}
-                  />
+                    onChange={(e) => handleSettingChange('bgSwitchMinutes', +e.target.value)} />
                   <span className={styles.settingVal}>{settings.bgSwitchMinutes} min</span>
                 </div>
               </div>
@@ -262,12 +277,21 @@ export default function FlappyBlazarPage() {
               <div className={styles.divider} />
 
               <div className={styles.soundRow}>
+                <span className={styles.soundLabel}>背景音乐</span>
+                <button
+                  className={`${styles.soundBtn} ${bgmMuted ? styles.soundMuted : ''}`}
+                  onClick={toggleBgm}
+                >
+                  {bgmMuted ? '🔇 已关闭' : '🎵 开启'}
+                </button>
+              </div>
+              <div className={styles.soundRow} style={{ marginTop: '0.6rem' }}>
                 <span className={styles.soundLabel}>音效</span>
                 <button
-                  className={`${styles.soundBtn} ${muted ? styles.soundMuted : ''}`}
-                  onClick={toggleMute}
+                  className={`${styles.soundBtn} ${sfxMuted ? styles.soundMuted : ''}`}
+                  onClick={toggleSfx}
                 >
-                  {muted ? '🔇 已静音' : '🔊 开启'}
+                  {sfxMuted ? '🔇 已关闭' : '🔊 开启'}
                 </button>
               </div>
 
@@ -280,6 +304,12 @@ export default function FlappyBlazarPage() {
       {gameOver && (
         <div className={styles.gameOverOverlay}>
           <div className={styles.gameOverBox}>
+            {isNewRecord && (
+              <div className={styles.trophyRow}>
+                <span className={styles.trophyIcon}>🏆</span>
+                <span className={styles.trophyLabel}>新纪录！</span>
+              </div>
+            )}
             <div className={styles.gameOverTitle}>撞上去了！</div>
             <div className={styles.gameOverSub}>布莱泽奥特曼 · Flappy Blazar</div>
             <div className={styles.gameOverStats}>

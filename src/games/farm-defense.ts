@@ -131,6 +131,7 @@ export class FarmDefenseGame {
   private score = 0;
   private kills = 0;
   private running = false;
+  private paused  = false;
   private animFrame = 0;
   private lastTime = 0;
 
@@ -299,6 +300,9 @@ export class FarmDefenseGame {
     cancelAnimationFrame(this.animFrame);
   }
 
+  pause()  { this.paused = true; }
+  resume() { this.paused = false; this.lastTime = 0; }
+
   destroy() {
     this.stop();
     window.removeEventListener('resize', this.resizeHandler);
@@ -354,11 +358,12 @@ export class FarmDefenseGame {
 
   private loop(time: number) {
     if (!this.running) return;
+    this.animFrame = requestAnimationFrame(t => this.loop(t));
+    if (this.paused) { this.render(); return; }
     const dt = this.lastTime ? Math.min(time - this.lastTime, 50) : 16;
     this.lastTime = time;
     this.update(dt);
     this.render();
-    this.animFrame = requestAnimationFrame(t => this.loop(t));
   }
 
   private update(dt: number) {

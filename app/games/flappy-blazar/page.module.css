@@ -309,6 +309,46 @@
   to   { transform: scale(1);    opacity: 1; }
 }
 
+.trophyRow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+  animation: trophyPop 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+@keyframes trophyPop {
+  from { transform: scale(0.4) rotate(-15deg); opacity: 0; }
+  to   { transform: scale(1) rotate(0deg);    opacity: 1; }
+}
+
+.trophyIcon {
+  font-size: 2.8rem;
+  filter: drop-shadow(0 0 12px rgba(255, 200, 0, 0.9));
+  animation: trophyGlow 1.4s ease-in-out infinite alternate;
+}
+
+@keyframes trophyGlow {
+  from { filter: drop-shadow(0 0 8px rgba(255, 200, 0, 0.7)); }
+  to   { filter: drop-shadow(0 0 20px rgba(255, 220, 0, 1)); }
+}
+
+.trophyLabel {
+  font-size: 1.4rem;
+  font-weight: 800;
+  background: linear-gradient(90deg, #ffd700, #ffaa00, #ffd700);
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: trophyShine 1.5s linear infinite;
+}
+
+@keyframes trophyShine {
+  from { background-position: 0% center; }
+  to   { background-position: 200% center; }
+}
+
 .gameOverTitle {
   font-size: 2rem;
   font-weight: 800;

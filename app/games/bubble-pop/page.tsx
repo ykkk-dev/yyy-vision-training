@@ -43,7 +43,8 @@ export default function BubblePopPage() {
   const [finalScore, setFinalScore] = useState(0);
   const [finalCombo, setFinalCombo] = useState(0);
   const [finalMissed, setFinalMissed] = useState(0);
-  const [muted, setMuted] = useState(false);
+  const [bgmMuted, setBgmMuted] = useState(false);
+  const [sfxMuted, setSfxMuted] = useState(false);
   const [flashColor, setFlashColor] = useState<[number, number, number] | null>(null);
 
   // Time tracking state
@@ -97,7 +98,7 @@ export default function BubblePopPage() {
 
     game.start();
     gameRef.current = game;
-    if (!audio.muted) audio.startBgMusic();
+    audio.startBgMusic();
   }
 
   // We need to snapshot missed count at game-over time — track it in a ref
@@ -111,7 +112,8 @@ export default function BubblePopPage() {
   // Mount: load settings, audio, start game, start flash
   useEffect(() => {
     audio.loadMutedState();
-    setMuted(audio.muted);
+    setBgmMuted(audio.bgmMuted);
+    setSfxMuted(audio.sfxMuted);
 
     const s = loadSettings();
     settingsRef.current = s;
@@ -170,12 +172,27 @@ export default function BubblePopPage() {
     if (key === 'bgSwitchMinutes') colorFlash.updateInterval(value as number);
   }
 
-  function toggleSound() {
-    audio.setMuted(!audio.muted);
-    setMuted(audio.muted);
-    if (!audio.muted) audio.startBgMusic();
-    else audio.stopBgMusic();
+  function toggleBgm() {
+    audio.setBgmMuted(!audio.bgmMuted);
+    setBgmMuted(audio.bgmMuted);
   }
+  function toggleSfx() {
+    audio.setSfxMuted(!audio.sfxMuted);
+    setSfxMuted(audio.sfxMuted);
+  }
+
+  // ESC toggles settings
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => { if (e.key === 'Escape') setSettingsOpen(p => !p); };
+    window.addEventListener('keydown', h);
+    return () => window.removeEventListener('keydown', h);
+  }, []);
+
+  // Pause / resume on settings open / close
+  useEffect(() => {
+    if (settingsOpen) gameRef.current?.pause();
+    else              gameRef.current?.resume();
+  }, [settingsOpen]);
 
   function handleBack() {
     saveTotalSeconds(totalSecondsRef.current);
@@ -296,13 +313,17 @@ export default function BubblePopPage() {
               <div className={styles.divider} />
 
               <div className={styles.soundRow}>
+                <span className={styles.soundLabel}>背景音乐</span>
+                <button className={`${styles.soundBtn} ${bgmMuted ? styles.soundMuted : ''}`} onClick={toggleBgm}>
+                  <span>{bgmMuted ? '🔇' : '🎵'}</span>
+                  <span>{bgmMuted ? '已关闭' : '已开启'}</span>
+                </button>
+              </div>
+              <div className={styles.soundRow} style={{ marginTop: '0.6rem' }}>
                 <span className={styles.soundLabel}>音效</span>
-                <button
-                  className={`${styles.soundBtn} ${muted ? styles.soundMuted : ''}`}
-                  onClick={toggleSound}
-                >
-                  <span>{muted ? '🔇' : '🔊'}</span>
-                  <span>{muted ? '已关闭' : '已开启'}</span>
+                <button className={`${styles.soundBtn} ${sfxMuted ? styles.soundMuted : ''}`} onClick={toggleSfx}>
+                  <span>{sfxMuted ? '🔇' : '🔊'}</span>
+                  <span>{sfxMuted ? '已关闭' : '已开启'}</span>
                 </button>
               </div>
             </div>

@@ -81,6 +81,7 @@ export class BubblePopGame {
   private combo = 0;
   private maxCombo = 0;
   private running = false;
+  private paused  = false;
   private animFrame = 0;
   private missedCount = 0;
 
@@ -136,6 +137,9 @@ export class BubblePopGame {
     this.running = false;
     cancelAnimationFrame(this.animFrame);
   }
+
+  pause()  { this.paused = true; }
+  resume() { this.paused = false; }
 
   private endGame() {
     this.stop();
@@ -220,7 +224,7 @@ export class BubblePopGame {
   private loop() {
     if (!this.running) return;
     this.animFrame = requestAnimationFrame(() => this.loop());
-    this.update();
+    if (!this.paused) this.update();
     this.render();
   }
 

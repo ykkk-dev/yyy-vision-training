@@ -1,46 +1,75 @@
 /**
  * AudioManager — all sounds synthesized via Web Audio API, no external files.
+ * BGM and SFX can be muted independently.
  */
 export class AudioManager {
   private ctx: AudioContext | null = null;
-  private masterGain: GainNode | null = null;
+  private _bgmGainNode: GainNode | null = null;
+  private _sfxGainNode: GainNode | null = null;
   private bgNodes: AudioNode[] = [];
-  private _muted = false;
+  private _bgmTimeouts: ReturnType<typeof setTimeout>[] = [];
+  private _bgmMuted = false;
+  private _sfxMuted = false;
   private _bgPlaying = false;
 
-  /** Whether audio is globally muted */
-  get muted() { return this._muted; }
+  get bgmMuted() { return this._bgmMuted; }
+  get sfxMuted()  { return this._sfxMuted; }
+  /** Backward-compat: true only when both are muted. */
+  get muted()     { return this._bgmMuted && this._sfxMuted; }
 
   private getCtx(): AudioContext {
     if (!this.ctx) {
       this.ctx = new AudioContext();
-      this.masterGain = this.ctx.createGain();
-      this.masterGain.gain.value = this._muted ? 0 : 1;
-      this.masterGain.connect(this.ctx.destination);
+
+      this._bgmGainNode = this.ctx.createGain();
+      this._bgmGainNode.gain.value = this._bgmMuted ? 0 : 1;
+      this._bgmGainNode.connect(this.ctx.destination);
+
+      this._sfxGainNode = this.ctx.createGain();
+      this._sfxGainNode.gain.value = this._sfxMuted ? 0 : 1;
+      this._sfxGainNode.connect(this.ctx.destination);
     }
-    // Resume if suspended (browser autoplay policy)
     if (this.ctx.state === 'suspended') this.ctx.resume();
     return this.ctx;
   }
 
-  private get gain(): GainNode {
-    this.getCtx();
-    return this.masterGain!;
+  private get bgmOut(): GainNode { this.getCtx(); return this._bgmGainNode!; }
+  private get sfxOut(): GainNode { this.getCtx(); return this._sfxGainNode!; }
+
+  // ─── Mute controls ─────────────────────────────────────────────────────────
+
+  setBgmMuted(v: boolean) {
+    this._bgmMuted = v;
+    if (this._bgmGainNode) {
+      this._bgmGainNode.gain.setTargetAtTime(v ? 0 : 1, this.getCtx().currentTime, 0.05);
+    }
+    localStorage.setItem('vt-audio-bgm-muted', v ? '1' : '0');
   }
 
-  setMuted(muted: boolean) {
-    this._muted = muted;
-    if (this.masterGain) {
-      this.masterGain.gain.setTargetAtTime(muted ? 0 : 1, this.getCtx().currentTime, 0.05);
+  setSfxMuted(v: boolean) {
+    this._sfxMuted = v;
+    if (this._sfxGainNode) {
+      this._sfxGainNode.gain.setTargetAtTime(v ? 0 : 1, this.getCtx().currentTime, 0.05);
     }
-    localStorage.setItem('vt-audio-muted', muted ? '1' : '0');
+    localStorage.setItem('vt-audio-sfx-muted', v ? '1' : '0');
   }
+
+  /** Backward-compat: sets both. */
+  setMuted(v: boolean) { this.setBgmMuted(v); this.setSfxMuted(v); }
 
   loadMutedState() {
-    this._muted = localStorage.getItem('vt-audio-muted') === '1';
+    const legacy = localStorage.getItem('vt-audio-muted');
+    const hasBgm = localStorage.getItem('vt-audio-bgm-muted') !== null;
+    const hasSfx = localStorage.getItem('vt-audio-sfx-muted') !== null;
+    this._bgmMuted = hasBgm
+      ? localStorage.getItem('vt-audio-bgm-muted') === '1'
+      : legacy === '1';
+    this._sfxMuted = hasSfx
+      ? localStorage.getItem('vt-audio-sfx-muted') === '1'
+      : legacy === '1';
   }
 
-  // ─── Background Music ──────────────────────────────────────────────────────
+  // ─── Ambient BGM (bubble-pop, etc.) ────────────────────────────────────────
 
   startBgMusic() {
     if (this._bgPlaying) return;
@@ -50,10 +79,9 @@ export class AudioManager {
 
     const bgGain = ctx.createGain();
     bgGain.gain.value = 0.18;
-    bgGain.connect(this.gain);
+    bgGain.connect(this.bgmOut);
     this.bgNodes.push(bgGain);
 
-    // Bass drone — two detuned oscillators for thickness
     const bassFreqs = [55, 55.3];
     for (const freq of bassFreqs) {
       const osc = ctx.createOscillator();
@@ -67,7 +95,6 @@ export class AudioManager {
       this.bgNodes.push(osc, g);
     }
 
-    // Pad — slow LFO-modulated filtered noise
     const bufferSize = ctx.sampleRate * 2;
     const noiseBuffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
     const data = noiseBuffer.getChannelData(0);
@@ -82,7 +109,6 @@ export class AudioManager {
     filter.frequency.value = 200;
     filter.Q.value = 3;
 
-    // LFO slowly sweeps filter frequency
     const lfo = ctx.createOscillator();
     lfo.frequency.value = 0.08;
     const lfoGain = ctx.createGain();
@@ -95,71 +121,257 @@ export class AudioManager {
     noiseSource.connect(filter);
     filter.connect(noiseGain);
     noiseGain.connect(bgGain);
-
     noiseSource.start();
     lfo.start();
     this.bgNodes.push(noiseSource, filter, lfo, lfoGain, noiseGain);
 
-    // Arpeggio — gentle plucked notes on a pentatonic scale
     this.scheduleArpeggio(ctx, bgGain);
   }
 
   private scheduleArpeggio(ctx: AudioContext, dest: GainNode) {
-    const scale = [220, 261.6, 293.7, 349.2, 392, 440, 523.3]; // A pentatonic-ish
+    const scale = [220, 261.6, 293.7, 349.2, 392, 440, 523.3];
     let step = 0;
-    const interval = 0.55; // seconds between notes
+    const interval = 0.55;
     let nextTime = ctx.currentTime + 0.5;
 
     const tick = () => {
       if (!this._bgPlaying) return;
       const now = ctx.currentTime;
-
-      // Schedule a few notes ahead
       while (nextTime < now + 1.5) {
         const freq = scale[step % scale.length] ?? 440;
         step++;
-
         const osc = ctx.createOscillator();
         osc.type = 'triangle';
         osc.frequency.value = freq;
-
         const env = ctx.createGain();
         env.gain.setValueAtTime(0, nextTime);
         env.gain.linearRampToValueAtTime(0.12, nextTime + 0.02);
         env.gain.exponentialRampToValueAtTime(0.001, nextTime + 0.4);
-
         osc.connect(env);
         env.connect(dest);
         osc.start(nextTime);
         osc.stop(nextTime + 0.45);
-
         nextTime += interval;
-        // Randomize rhythm slightly
         if (Math.random() < 0.3) nextTime += interval;
       }
-
       setTimeout(tick, 400);
     };
     tick();
   }
 
+  // ─── Blazar Battle BGM ──────────────────────────────────────────────────────
+
+  startBlazarBattleBgm() {
+    if (this._bgPlaying) return;
+    this._bgPlaying = true;
+    const ctx = this.getCtx();
+    this.bgNodes = [];
+    this._bgmTimeouts = [];
+
+    const masterVol = ctx.createGain();
+    masterVol.gain.value = 0.28;
+    masterVol.connect(this.bgmOut);
+    this.bgNodes.push(masterVol);
+
+    // Pre-generate noise buffer for drums
+    const noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+    const nd = noiseBuf.getChannelData(0);
+    for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
+
+    const bpm = 140;
+    const beat = 60 / bpm;          // quarter note duration
+    const s16 = beat / 4;           // sixteenth note
+
+    // ── Patterns (16 sixteenths = 1 bar) ──
+    const kickPat  = [1,0,0,0, 0,0,1,0, 1,0,0,0, 0,0,1,0];
+    const snarePat = [0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0];
+    const hihatPat = [1,0,1,0, 1,0,1,0, 1,0,1,0, 1,0,1,0];
+
+    // Bass: one note per beat, 4-bar loop (16 notes)
+    // Chord progression: Em - G - Am - B
+    const bassLoop = [
+      82.4,  82.4,  73.4,  82.4,   // Em (E2 E2 D2 E2)
+      98.0,  98.0,  87.3,  98.0,   // G  (G2 G2 F2 G2)
+      110.0, 110.0, 98.0,  110.0,  // Am (A2 A2 G2 A2)
+      123.5, 110.0, 98.0,  110.0,  // B  (B2 A2 G2 A2)
+    ];
+
+    // Melody: quarter notes, 4-bar phrase (16 notes), 0 = rest
+    const melLoop = [
+      329.6, 392.0, 493.9, 587.3,  // bar 1: E4 G4 B4 D5
+      659.3, 659.3, 493.9, 392.0,  // bar 2: E5(held 2) B4 G4
+      440.0, 523.3, 493.9, 392.0,  // bar 3: A4 C5 B4 G4
+      329.6, 0,     0,     0,      // bar 4: E4 then rest
+    ];
+
+    let drumTime  = ctx.currentTime + 0.05;
+    let drumIdx   = 0;
+    let bassTime  = ctx.currentTime + 0.05;
+    let bassIdx   = 0;
+    let melTime   = ctx.currentTime + 0.05;
+    let melIdx    = 0;
+
+    const tick = () => {
+      if (!this._bgPlaying) return;
+      const until = ctx.currentTime + 2.5;
+
+      // Drums (16ths)
+      while (drumTime < until) {
+        const p = drumIdx % 16;
+        if (kickPat[p])  this._battleKick(ctx, masterVol, drumTime);
+        if (snarePat[p]) this._battleSnare(ctx, masterVol, drumTime, noiseBuf);
+        if (hihatPat[p]) this._battleHihat(ctx, masterVol, drumTime, noiseBuf);
+        drumTime += s16;
+        drumIdx++;
+      }
+
+      // Bass (quarter notes)
+      while (bassTime < until) {
+        const freq = bassLoop[bassIdx % bassLoop.length]!;
+        this._battleBass(ctx, masterVol, bassTime, freq, beat * 0.88);
+        bassTime += beat;
+        bassIdx++;
+      }
+
+      // Melody (quarter notes, but bar 2 first note = half note)
+      while (melTime < until) {
+        const idx = melIdx % melLoop.length;
+        const freq = melLoop[idx]!;
+        // Bar 2 beat 1 (idx 4): held as half note
+        const dur = idx === 4 ? beat * 2 : beat;
+        if (freq > 0) this._battleMel(ctx, masterVol, melTime, freq, dur * 0.88);
+        melTime  += dur;
+        melIdx++;
+        // Skip idx 5 (already covered by half note)
+        if (idx === 4) { melIdx++; }
+      }
+
+      const tid = setTimeout(tick, 900);
+      this._bgmTimeouts.push(tid);
+    };
+
+    tick();
+  }
+
+  private _battleKick(ctx: AudioContext, dest: GainNode, t: number) {
+    const osc = ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(180, t);
+    osc.frequency.exponentialRampToValueAtTime(40, t + 0.18);
+
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0.9, t);
+    env.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+
+    osc.connect(env); env.connect(dest);
+    osc.start(t); osc.stop(t + 0.32);
+  }
+
+  private _battleSnare(ctx: AudioContext, dest: GainNode, t: number, noiseBuf: AudioBuffer) {
+    const ns = ctx.createBufferSource();
+    ns.buffer = noiseBuf;
+
+    const hp = ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = 1800;
+
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0.55, t);
+    env.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+
+    ns.connect(hp); hp.connect(env); env.connect(dest);
+    ns.start(t); ns.stop(t + 0.18);
+
+    // Tone snap
+    const snap = ctx.createOscillator();
+    snap.type = 'sine';
+    snap.frequency.setValueAtTime(220, t);
+    snap.frequency.exponentialRampToValueAtTime(120, t + 0.06);
+    const sEnv = ctx.createGain();
+    sEnv.gain.setValueAtTime(0.3, t);
+    sEnv.gain.exponentialRampToValueAtTime(0.001, t + 0.08);
+    snap.connect(sEnv); sEnv.connect(dest);
+    snap.start(t); snap.stop(t + 0.1);
+  }
+
+  private _battleHihat(ctx: AudioContext, dest: GainNode, t: number, noiseBuf: AudioBuffer) {
+    const ns = ctx.createBufferSource();
+    ns.buffer = noiseBuf;
+
+    const hp = ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = 8000;
+
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0.12, t);
+    env.gain.exponentialRampToValueAtTime(0.001, t + 0.06);
+
+    ns.connect(hp); hp.connect(env); env.connect(dest);
+    ns.start(t); ns.stop(t + 0.08);
+  }
+
+  private _battleBass(ctx: AudioContext, dest: GainNode, t: number, freq: number, dur: number) {
+    const osc = ctx.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.value = freq;
+
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(500, t);
+    lp.frequency.exponentialRampToValueAtTime(200, t + dur * 0.6);
+
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0, t);
+    env.gain.linearRampToValueAtTime(0.45, t + 0.015);
+    env.gain.setValueAtTime(0.38, t + dur * 0.7);
+    env.gain.exponentialRampToValueAtTime(0.001, t + dur);
+
+    osc.connect(lp); lp.connect(env); env.connect(dest);
+    osc.start(t); osc.stop(t + dur + 0.02);
+  }
+
+  private _battleMel(ctx: AudioContext, dest: GainNode, t: number, freq: number, dur: number) {
+    const osc = ctx.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.value = freq;
+
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'lowpass';
+    bp.frequency.setValueAtTime(900, t);
+    bp.frequency.linearRampToValueAtTime(2800, t + 0.04);
+    bp.frequency.exponentialRampToValueAtTime(1400, t + dur * 0.5);
+    bp.Q.value = 3;
+
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0, t);
+    env.gain.linearRampToValueAtTime(0.22, t + 0.02);
+    env.gain.setValueAtTime(0.20, t + dur * 0.75);
+    env.gain.exponentialRampToValueAtTime(0.001, t + dur);
+
+    osc.connect(bp); bp.connect(env); env.connect(dest);
+    osc.start(t); osc.stop(t + dur + 0.04);
+  }
+
+  // ─── Stop BGM ───────────────────────────────────────────────────────────────
+
   stopBgMusic() {
     this._bgPlaying = false;
+    for (const id of this._bgmTimeouts) clearTimeout(id);
+    this._bgmTimeouts = [];
     for (const node of this.bgNodes) {
-      try { (node as OscillatorNode).stop?.(); } catch {}
-      try { node.disconnect(); } catch {}
+      try { (node as OscillatorNode).stop?.(); } catch { /* already stopped */ }
+      try { node.disconnect(); } catch { /* already disconnected */ }
     }
     this.bgNodes = [];
   }
 
-  // ─── Sound Effects ─────────────────────────────────────────────────────────
+  // ─── Sound Effects ──────────────────────────────────────────────────────────
 
-  /** Bubble pop — short pitched noise burst + pitch drop */
+  /** Bubble pop / flap — short pitched noise burst. */
   playPop(comboLevel = 0) {
+    if (this._sfxMuted) return;
     const ctx = this.getCtx();
     const t = ctx.currentTime;
-
-    // Pitch rises with combo for satisfying escalation
     const baseFreq = 500 + comboLevel * 80;
 
     const osc = ctx.createOscillator();
@@ -167,7 +379,6 @@ export class AudioManager {
     osc.frequency.setValueAtTime(baseFreq, t);
     osc.frequency.exponentialRampToValueAtTime(baseFreq * 0.3, t + 0.12);
 
-    // Noise layer
     const bufSize = ctx.sampleRate * 0.15;
     const buf = ctx.createBuffer(1, bufSize, ctx.sampleRate);
     const d = buf.getChannelData(0);
@@ -187,18 +398,18 @@ export class AudioManager {
 
     osc.connect(env);
     noiseFilter.connect(env);
-    env.connect(this.gain);
+    env.connect(this.sfxOut);
 
     osc.start(t); osc.stop(t + 0.2);
     noise.start(t); noise.stop(t + 0.2);
   }
 
-  /** Blazar score — energy beam whoosh + crystal resonance, escalates with score */
+  /** Blazar pipe-pass — energy beam whoosh + crystal resonance. */
   playBlazarScore(score: number) {
+    if (this._sfxMuted) return;
     const ctx = this.getCtx();
     const t = ctx.currentTime;
 
-    // Rising energy sweep — Spiral Burrade feel
     const sweepOsc = ctx.createOscillator();
     sweepOsc.type = 'sawtooth';
     const baseFreq = 180 + Math.min(score, 20) * 18;
@@ -217,31 +428,25 @@ export class AudioManager {
 
     sweepOsc.connect(sweepFilter);
     sweepFilter.connect(sweepEnv);
-    sweepEnv.connect(this.gain);
+    sweepEnv.connect(this.sfxOut);
     sweepOsc.start(t); sweepOsc.stop(t + 0.25);
 
-    // Crystal resonance — Blazar Stone shimmer
-    const crystalFreqs = [1047, 1319, 1568];
-    crystalFreqs.forEach((freq, i) => {
+    [1047, 1319, 1568].forEach((freq, i) => {
       const osc = ctx.createOscillator();
       osc.type = 'sine';
-      osc.frequency.value = freq * (1 + i * 0.004); // slight detune for shimmer
+      osc.frequency.value = freq * (1 + i * 0.004);
       const env = ctx.createGain();
       const st = t + i * 0.018;
       env.gain.setValueAtTime(0, st);
       env.gain.linearRampToValueAtTime(0.14, st + 0.012);
       env.gain.exponentialRampToValueAtTime(0.001, st + 0.28);
-      osc.connect(env);
-      env.connect(this.gain);
+      osc.connect(env); env.connect(this.sfxOut);
       osc.start(st); osc.stop(st + 0.32);
     });
 
-    // Milestone chord burst at score 5, 10, 15 …
     if (score > 0 && score % 5 === 0) {
-      const milestoneFreqs = score % 10 === 0
-        ? [523, 659, 784, 1047, 1319]   // big burst every 10
-        : [523, 659, 784, 1047];         // smaller burst every 5
-      milestoneFreqs.forEach((freq, i) => {
+      const freqs = score % 10 === 0 ? [523, 659, 784, 1047, 1319] : [523, 659, 784, 1047];
+      freqs.forEach((freq, i) => {
         const osc = ctx.createOscillator();
         osc.type = 'triangle';
         osc.frequency.value = freq;
@@ -250,20 +455,18 @@ export class AudioManager {
         env.gain.setValueAtTime(0, st);
         env.gain.linearRampToValueAtTime(0.22, st + 0.02);
         env.gain.exponentialRampToValueAtTime(0.001, st + 0.35);
-        osc.connect(env);
-        env.connect(this.gain);
+        osc.connect(env); env.connect(this.sfxOut);
         osc.start(st); osc.stop(st + 0.4);
       });
     }
   }
 
-  /** Combo milestone — ascending chime */
+  /** Combo milestone — ascending chime. */
   playCombo(level: number) {
-    if (level < 3) return;
+    if (this._sfxMuted || level < 3) return;
     const ctx = this.getCtx();
     const t = ctx.currentTime;
     const freqs = level >= 5 ? [523, 659, 784, 1047] : [523, 659, 784];
-
     freqs.forEach((freq, i) => {
       const osc = ctx.createOscillator();
       osc.type = 'sine';
@@ -272,15 +475,14 @@ export class AudioManager {
       env.gain.setValueAtTime(0, t + i * 0.07);
       env.gain.linearRampToValueAtTime(0.25, t + i * 0.07 + 0.02);
       env.gain.exponentialRampToValueAtTime(0.001, t + i * 0.07 + 0.3);
-      osc.connect(env);
-      env.connect(this.gain);
-      osc.start(t + i * 0.07);
-      osc.stop(t + i * 0.07 + 0.35);
+      osc.connect(env); env.connect(this.sfxOut);
+      osc.start(t + i * 0.07); osc.stop(t + i * 0.07 + 0.35);
     });
   }
 
-  /** Miss / combo reset — dull thud */
+  /** Miss / combo reset — dull thud. */
   playMiss() {
+    if (this._sfxMuted) return;
     const ctx = this.getCtx();
     const t = ctx.currentTime;
     const osc = ctx.createOscillator();
@@ -290,17 +492,16 @@ export class AudioManager {
     const env = ctx.createGain();
     env.gain.setValueAtTime(0.3, t);
     env.gain.exponentialRampToValueAtTime(0.001, t + 0.15);
-    osc.connect(env);
-    env.connect(this.gain);
+    osc.connect(env); env.connect(this.sfxOut);
     osc.start(t); osc.stop(t + 0.18);
   }
 
-  /** Game over — descending sad melody */
+  /** Game over — descending sad melody. */
   playGameOver() {
+    if (this._sfxMuted) return;
     const ctx = this.getCtx();
     const t = ctx.currentTime;
-    const notes = [523, 440, 392, 330, 294];
-    notes.forEach((freq, i) => {
+    [523, 440, 392, 330, 294].forEach((freq, i) => {
       const osc = ctx.createOscillator();
       osc.type = 'triangle';
       osc.frequency.value = freq;
@@ -308,8 +509,7 @@ export class AudioManager {
       const start = t + i * 0.18;
       env.gain.setValueAtTime(0.35, start);
       env.gain.exponentialRampToValueAtTime(0.001, start + 0.3);
-      osc.connect(env);
-      env.connect(this.gain);
+      osc.connect(env); env.connect(this.sfxOut);
       osc.start(start); osc.stop(start + 0.35);
     });
   }

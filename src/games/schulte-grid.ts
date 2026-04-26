@@ -85,6 +85,7 @@ export class SchulteGridGame {
   private callbacks: GameCallbacks;
   private tickTimer = 0;
   private wrongTimers = new Map<number, ReturnType<typeof setTimeout>>();
+  private _pausedAt = 0;
 
   constructor(settings: GameSettings, callbacks: GameCallbacks) {
     this.settings = { ...settings };
@@ -177,6 +178,26 @@ export class SchulteGridGame {
     clearInterval(this.tickTimer);
     for (const t of this.wrongTimers.values()) clearTimeout(t);
     this.wrongTimers.clear();
+  }
+
+  pause(): void {
+    if (!this.running || this.complete) return;
+    this.running = false;
+    this._pausedAt = Date.now();
+    clearInterval(this.tickTimer);
+  }
+
+  resume(): void {
+    if (this.running || this.complete || this.grid.length === 0) return;
+    // Shift startTimeMs forward by pause duration so elapsed time is accurate
+    this.startTimeMs += Date.now() - this._pausedAt;
+    this.running = true;
+    this.tickTimer = window.setInterval(() => {
+      if (this.running) {
+        this.elapsedMs = Date.now() - this.startTimeMs;
+        this.callbacks.onStateChange();
+      }
+    }, 100);
   }
 
   destroy(): void {

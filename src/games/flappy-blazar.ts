@@ -104,6 +104,7 @@ export class FlappyBlazarGame {
   private score = 0;
   private started = false;
   private dead = false;
+  private paused = false;
   private deathFlash = 0;      // frames to show red death flash
   private groundScroll = 0;
 
@@ -201,7 +202,7 @@ export class FlappyBlazarGame {
     window.addEventListener('keyup',   this._onKeyUp);
 
     colorFlash.start(settings.bgSwitchMinutes);
-    audio.startBgMusic();
+    audio.startBlazarBattleBgm();
     this.loadSprite();
     this.init();
     this.running = true;
@@ -269,11 +270,14 @@ export class FlappyBlazarGame {
     }
   }
 
+  pause()  { this.paused = true; }
+  resume() { this.paused = false; this.lastT = 0; }
+
   private loop(t: number) {
     if (!this.running) return;
-    const dt = Math.min((t - this.lastT) / 1000, 0.05);
+    const dt = this.lastT === 0 ? 0 : Math.min((t - this.lastT) / 1000, 0.05);
     this.lastT = t;
-    this.step(dt);
+    if (!this.paused) this.step(dt);
     this.draw();
     this.raf = requestAnimationFrame((t) => this.loop(t));
   }
