@@ -8,7 +8,7 @@ import {
   saveSettings,
   loadTotalSeconds,
   saveTotalSeconds,
-  loadHighScore,
+  loadHighScores,
   saveHighScore,
   DEFAULT_SETTINGS,
 } from '@/src/games/flappy-blazar';
@@ -25,6 +25,21 @@ function formatTime(seconds: number): string {
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
+const DIFFICULTY_LABELS = ['', '轻松', '普通', '困难', '极难', '地狱', '深渊', '炼狱', '混沌', '噩梦', '超神'];
+const DIFFICULTY_DESCS  = [
+  '',
+  '间距宽，速度慢，通道基本平稳',
+  '适中难度，轻微抖动',
+  '间距收窄，速度加快，通道跳跃明显',
+  '间距较小，速度较快，大幅随机跳跃',
+  '最窄间距，极速，通道剧烈随机',
+  '比地狱更密更快，没有喘息空间',
+  '极窄通道，反应时间不足半秒',
+  '屏幕几乎被柱子填满，精准到像素',
+  '只有超人类反应才能存活',
+  '理论上可以通过的最高难度',
+];
+
 export default function FlappyBlazarPage() {
   const router = useRouter();
   const canvasRef   = useRef<HTMLCanvasElement>(null);
@@ -34,7 +49,7 @@ export default function FlappyBlazarPage() {
   const [settings,     setSettings]     = useState<GameSettings>(DEFAULT_SETTINGS);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [score,        setScore]        = useState(0);
-  const [highScore,    setHighScore]    = useState(0);
+  const [highScores,   setHighScores]   = useState<Record<number, number>>({});
   const [gameOver,     setGameOver]     = useState(false);
   const [finalScore,   setFinalScore]   = useState(0);
   const [isNewRecord,  setIsNewRecord]  = useState(false);
@@ -46,6 +61,23 @@ export default function FlappyBlazarPage() {
   const roundSecondsRef = useRef(0);
   const totalSecondsRef = useRef(0);
   const gameActiveRef   = useRef(false);
+
+  // Derived: high score for whichever difficulty is currently selected
+  const highScore = highScores[settings.difficulty] ?? 0;
+
+  function announceNewRecord() {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    window.speechSynthesis.cancel();
+    const ut = new SpeechSynthesisUtterance('恭喜严佑一小朋友创造了一个新纪录！');
+    ut.lang   = 'zh-CN';
+    ut.pitch  = 0.6;   // deep, heroic
+    ut.rate   = 0.82;
+    ut.volume = 1.0;
+    const voices = window.speechSynthesis.getVoices();
+    const zh = voices.find(v => v.lang === 'zh-CN') ?? voices.find(v => v.lang.startsWith('zh'));
+    if (zh) ut.voice = zh;
+    window.speechSynthesis.speak(ut);
+  }
 
   function launchGame(s: GameSettings) {
     if (!canvasRef.current) return;
@@ -68,12 +100,14 @@ export default function FlappyBlazarPage() {
           setGameOver(true);
           gameActiveRef.current = false;
 
-          const hs = loadHighScore();
-          const newRecord = sc > hs;
-          if (newRecord) {
-            saveHighScore(sc);
-            setHighScore(sc);
+          const diff = settingsRef.current.difficulty;
+          const hs   = loadHighScores();
+          const prev = hs[diff] ?? 0;
+          if (sc > prev) {
+            saveHighScore(diff, sc);
+            setHighScores(all => ({ ...all, [diff]: sc }));
             setIsNewRecord(true);
+            announceNewRecord();
           }
           saveTotalSeconds(totalSecondsRef.current);
         },
@@ -86,12 +120,12 @@ export default function FlappyBlazarPage() {
   // Mount
   useEffect(() => {
     const saved = loadSettings();
-    const hs    = loadHighScore();
+    const hs    = loadHighScores();
     const ts    = loadTotalSeconds();
 
     settingsRef.current = saved;
     setSettings(saved);
-    setHighScore(hs);
+    setHighScores(hs);
     totalSecondsRef.current = ts;
     setTotalSeconds(ts);
 
@@ -133,7 +167,7 @@ export default function FlappyBlazarPage() {
     else              gameRef.current?.resume();
   }, [settingsOpen]);
 
-  function handleSettingChange(key: keyof GameSettings, value: number) {
+  function handleSettingChange<K extends keyof GameSettings>(key: K, value: GameSettings[K]) {
     const next = { ...settingsRef.current, [key]: value };
     settingsRef.current = next;
     setSettings(next);
@@ -211,66 +245,80 @@ export default function FlappyBlazarPage() {
             </div>
             <div className={styles.panelBody}>
 
+              {/* Difficulty */}
               <div className={styles.settingSection}>
-                <label className={styles.settingLabel}>通道间距</label>
-                <p className={styles.settingHint}>柱子之间的空隙大小（越大越容易）</p>
+                <label className={styles.settingLabel}>难度级别</label>
                 <div className={styles.settingRow}>
-                  <input className={styles.slider} type="range" min={120} max={420} step={10}
-                    value={settings.pipeGap}
-                    onChange={(e) => handleSettingChange('pipeGap', +e.target.value)} />
-                  <span className={styles.settingVal}>{settings.pipeGap}px</span>
-                </div>
-              </div>
-
-              <div className={styles.settingSection}>
-                <label className={styles.settingLabel}>柱子间隔</label>
-                <p className={styles.settingHint}>两根柱子之间的时间（越长越稀疏）</p>
-                <div className={styles.settingRow}>
-                  <input className={styles.slider} type="range" min={1200} max={4000} step={100}
-                    value={settings.pipeInterval}
-                    onChange={(e) => handleSettingChange('pipeInterval', +e.target.value)} />
-                  <span className={styles.settingVal}>{(settings.pipeInterval / 1000).toFixed(1)}s</span>
-                </div>
-              </div>
-
-              <div className={styles.settingSection}>
-                <label className={styles.settingLabel}>柱子速度</label>
-                <p className={styles.settingHint}>障碍物横向移动速度</p>
-                <div className={styles.settingRow}>
-                  <input className={styles.slider} type="range" min={100} max={400} step={20}
-                    value={settings.pipeSpeed}
-                    onChange={(e) => handleSettingChange('pipeSpeed', +e.target.value)} />
-                  <span className={styles.settingVal}>{settings.pipeSpeed}</span>
-                </div>
-              </div>
-
-              <div className={styles.settingSection}>
-                <label className={styles.settingLabel}>重力强度</label>
-                <p className={styles.settingHint}>
-                  {settings.gravity === 0
-                    ? '无重力模式：↑↓方向键 / 鼠标控制'
-                    : '下落加速度（0 = 无重力，用方向键/鼠标控制）'}
-                </p>
-                <div className={styles.settingRow}>
-                  <input className={styles.slider} type="range" min={0} max={1500} step={50}
-                    value={settings.gravity}
-                    onChange={(e) => handleSettingChange('gravity', +e.target.value)} />
-                  <span className={styles.settingVal}>{settings.gravity === 0 ? '无重力' : settings.gravity}</span>
-                </div>
-              </div>
-
-              <div className={styles.settingSection}>
-                <label className={styles.settingLabel}>鼠标跟随延迟</label>
-                <p className={styles.settingHint}>无重力模式下角色跟随鼠标的平滑程度（0 = 即时）</p>
-                <div className={styles.settingRow}>
-                  <input className={styles.slider} type="range" min={0} max={1.5} step={0.05}
-                    value={settings.followLag}
-                    onChange={(e) => handleSettingChange('followLag', +e.target.value)} />
-                  <span className={styles.settingVal}>
-                    {settings.followLag === 0 ? '即时' : `${settings.followLag.toFixed(2)}s`}
+                  <input
+                    className={styles.slider}
+                    type="range"
+                    min={1} max={10} step={1}
+                    value={settings.difficulty}
+                    onChange={(e) => handleSettingChange('difficulty', +e.target.value)}
+                  />
+                  <span className={`${styles.settingVal} ${styles.difficultyVal}`}>
+                    {settings.difficulty}
                   </span>
                 </div>
+                <div className={styles.difficultyMeta}>
+                  <span className={styles.difficultyName}>{DIFFICULTY_LABELS[settings.difficulty]}</span>
+                  <span className={styles.difficultyDesc}>{DIFFICULTY_DESCS[settings.difficulty]}</span>
+                </div>
               </div>
+
+              <div className={styles.divider} />
+
+              {/* Mode */}
+              <div className={styles.settingSection}>
+                <label className={styles.settingLabel}>游戏模式</label>
+                <div className={styles.modeToggle}>
+                  <button
+                    className={`${styles.modeBtn} ${settings.mode === 'move' ? styles.modeBtnActive : ''}`}
+                    onClick={() => handleSettingChange('mode', 'move')}
+                  >
+                    <span className={styles.modeBtnIcon}>🎯</span>
+                    <span className={styles.modeBtnText}>移动模式</span>
+                    <span className={styles.modeBtnSub}>鼠标/方向键</span>
+                  </button>
+                  <button
+                    className={`${styles.modeBtn} ${settings.mode === 'gravity' ? styles.modeBtnActive : ''}`}
+                    onClick={() => handleSettingChange('mode', 'gravity')}
+                  >
+                    <span className={styles.modeBtnIcon}>🪂</span>
+                    <span className={styles.modeBtnText}>重力模式</span>
+                    <span className={styles.modeBtnSub}>点击跳跃</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Mode-specific settings */}
+              {settings.mode === 'move' && (
+                <div className={styles.settingSection}>
+                  <label className={styles.settingLabel}>鼠标跟随延迟</label>
+                  <p className={styles.settingHint}>角色跟随鼠标的平滑程度（0 = 即时）</p>
+                  <div className={styles.settingRow}>
+                    <input className={styles.slider} type="range" min={0} max={1.5} step={0.05}
+                      value={settings.followLag}
+                      onChange={(e) => handleSettingChange('followLag', +e.target.value)} />
+                    <span className={styles.settingVal}>
+                      {settings.followLag === 0 ? '即时' : `${settings.followLag.toFixed(2)}s`}
+                    </span>
+                  </div>
+                </div>
+              )}
+
+              {settings.mode === 'gravity' && (
+                <div className={styles.settingSection}>
+                  <label className={styles.settingLabel}>重力强度</label>
+                  <p className={styles.settingHint}>下落加速度（越大下落越快）</p>
+                  <div className={styles.settingRow}>
+                    <input className={styles.slider} type="range" min={400} max={1800} step={50}
+                      value={settings.gravityStrength}
+                      onChange={(e) => handleSettingChange('gravityStrength', +e.target.value)} />
+                    <span className={styles.settingVal}>{settings.gravityStrength}</span>
+                  </div>
+                </div>
+              )}
 
               <div className={styles.divider} />
 
