@@ -268,7 +268,7 @@ export class FlappyBlazarGame {
   private get H() { return this.canvas.height; }
 
   private get _diffConfig(): DifficultyConfig {
-    return DIFFICULTY_CONFIGS[Math.max(0, Math.min(4, this.settings.difficulty - 1))];
+    return DIFFICULTY_CONFIGS[Math.max(0, Math.min(9, this.settings.difficulty - 1))];
   }
   private get _pipeGap()      { return this._diffConfig.pipeGap; }
   private get _pipeInterval() { return this._diffConfig.pipeInterval; }
@@ -283,9 +283,7 @@ export class FlappyBlazarGame {
   private get _gravity(): number {
     return this.settings.mode === 'gravity' ? this.settings.gravityStrength : 0;
   }
-  private get _flickerHz(): number {
-    return 3 + this._boostLevel * 5;
-  }
+  private readonly _flickerHz = 3;
 
   private loadSprite() {
     const img = new Image();
@@ -716,13 +714,24 @@ export class FlappyBlazarGame {
   private drawBoostVignette(ctx: CanvasRenderingContext2D, W: number, H: number) {
     if (this._boostLevel < 0.05) return;
     const intensity = Math.min(1, this._boostLevel / 3);
-    const alpha = intensity * 0.45;
-    const grad = ctx.createRadialGradient(W / 2, H / 2, H * 0.25, W / 2, H / 2, Math.sqrt(W * W + H * H) * 0.5);
-    grad.addColorStop(0,   'rgba(255, 80, 0, 0)');
-    grad.addColorStop(0.7, `rgba(255, 60, 0, ${alpha * 0.4})`);
-    grad.addColorStop(1,   `rgba(255, 30, 0, ${alpha})`);
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, W, H);
+    // Pulse only at the border — keeps center clear, avoids strobe fatigue
+    const pulse = 0.7 + Math.sin(Date.now() / 55) * 0.3;
+    const alpha = intensity * pulse;
+    const bw = 18 + intensity * 52;                  // border width: 18..70 px
+    const hue = Math.round(25 * (1 - intensity));    // orange → red as boost grows
+
+    const drawEdge = (x1: number, y1: number, x2: number, y2: number, rx: number, ry: number, rw: number, rh: number) => {
+      const g = ctx.createLinearGradient(x1, y1, x2, y2);
+      g.addColorStop(0, `hsla(${hue}, 100%, 58%, ${alpha})`);
+      g.addColorStop(1, `hsla(${hue}, 100%, 58%, 0)`);
+      ctx.fillStyle = g;
+      ctx.fillRect(rx, ry, rw, rh);
+    };
+
+    drawEdge(0, 0,      0,  bw,     0,      0,     W,  bw);   // top
+    drawEdge(0, H - bw, 0,  H,      0,      H - bw, W,  bw);  // bottom
+    drawEdge(0, 0,      bw, 0,      0,      0,     bw, H);    // left
+    drawEdge(W - bw, 0, W,  0,      W - bw, 0,     bw, H);    // right
   }
 
   private drawMilestoneRings(ctx: CanvasRenderingContext2D) {
