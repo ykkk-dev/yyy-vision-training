@@ -12,7 +12,7 @@ export interface GameSettings {
 }
 
 export const DEFAULT_SETTINGS: GameSettings = {
-  difficulty: 2,
+  difficulty: 1,
   mode: 'move',
   followLag: 0.35,
   gravityStrength: 900,
@@ -27,19 +27,13 @@ interface DifficultyConfig {
   firstPipeMs: number;    // delay before the very first pipe
 }
 
-// pipeGap:  330 → 78, step −28px per level (perfectly linear)
-// Density (pipes on 1280px screen): 3.0 → 3.3 → 3.7 → 4.1 → 4.5 → 5.1 → 5.9 → 7.0 → 8.5 → 10.5
+// 5 levels only. Density (speed×interval ms/1000) is linear: ~480 → 429 → 375 → 324 → 269 px/pipe
 const DIFFICULTY_CONFIGS: DifficultyConfig[] = [
-  { pipeGap: 330, pipeSpeed: 165, pipeInterval: 2600, maxJumpRatio: 0.20, firstPipeMs: 3000 }, // 1 轻松
-  { pipeGap: 302, pipeSpeed: 225, pipeInterval: 1750, maxJumpRatio: 0.28, firstPipeMs: 2800 }, // 2 普通
-  { pipeGap: 274, pipeSpeed: 280, pipeInterval: 1250, maxJumpRatio: 0.37, firstPipeMs: 2550 }, // 3 困难
-  { pipeGap: 246, pipeSpeed: 340, pipeInterval:  930, maxJumpRatio: 0.46, firstPipeMs: 2300 }, // 4 极难
-  { pipeGap: 218, pipeSpeed: 400, pipeInterval:  710, maxJumpRatio: 0.54, firstPipeMs: 2050 }, // 5 地狱
-  { pipeGap: 190, pipeSpeed: 460, pipeInterval:  545, maxJumpRatio: 0.63, firstPipeMs: 1800 }, // 6 深渊
-  { pipeGap: 162, pipeSpeed: 520, pipeInterval:  415, maxJumpRatio: 0.72, firstPipeMs: 1600 }, // 7 炼狱
-  { pipeGap: 134, pipeSpeed: 580, pipeInterval:  315, maxJumpRatio: 0.81, firstPipeMs: 1400 }, // 8 混沌
-  { pipeGap: 106, pipeSpeed: 640, pipeInterval:  235, maxJumpRatio: 0.87, firstPipeMs: 1200 }, // 9 噩梦
-  { pipeGap:  78, pipeSpeed: 700, pipeInterval:  175, maxJumpRatio: 0.93, firstPipeMs: 1000 }, // 10 超神
+  { pipeGap: 386, pipeSpeed: 480, pipeInterval: 1000, maxJumpRatio: 0.49, firstPipeMs: 1600 }, // 1 轻松
+  { pipeGap: 358, pipeSpeed: 520, pipeInterval:  825, maxJumpRatio: 0.55, firstPipeMs: 1400 }, // 2 普通
+  { pipeGap: 330, pipeSpeed: 560, pipeInterval:  670, maxJumpRatio: 0.61, firstPipeMs: 1200 }, // 3 困难
+  { pipeGap: 302, pipeSpeed: 600, pipeInterval:  540, maxJumpRatio: 0.66, firstPipeMs: 1100 }, // 4 极难
+  { pipeGap: 274, pipeSpeed: 640, pipeInterval:  420, maxJumpRatio: 0.72, firstPipeMs: 1000 }, // 5 地狱
 ];
 
 const SETTINGS_KEY    = 'vt-flappy-blazar-settings';
@@ -96,7 +90,7 @@ const JUMP_VY         = -440;
 const PIPE_MARGIN     = 88;
 const ARROW_SPEED     = 300;
 const ORB_X_OFFSET    = 150;
-const MILESTONE_EVERY = 100;
+const MILESTONE_EVERY = 50;
 
 interface Pipe {
   x: number;
@@ -180,8 +174,9 @@ export class FlappyBlazarGame {
   private _orbParticles: OrbParticle[] = [];
 
   // Boost (hold left mouse button)
-  private _boosting    = false;
-  private _boostLevel  = 0;   // 0..3; effective speed = base * (1 + _boostLevel)
+  private _boosting      = false;
+  private _boostLevel    = 0;       // 0..3; reaches max at 15s of continuous hold
+  private _boostHoldTime = 0;       // seconds held continuously; resets on release or per-cycle trigger
 
   // Milestone effect
   private _milestoneTimer = 0;
@@ -268,7 +263,7 @@ export class FlappyBlazarGame {
   private get H() { return this.canvas.height; }
 
   private get _diffConfig(): DifficultyConfig {
-    return DIFFICULTY_CONFIGS[Math.max(0, Math.min(9, this.settings.difficulty - 1))];
+    return DIFFICULTY_CONFIGS[Math.max(0, Math.min(4, this.settings.difficulty - 1))];
   }
   private get _pipeGap()      { return this._diffConfig.pipeGap; }
   private get _pipeInterval() { return this._diffConfig.pipeInterval; }
@@ -330,8 +325,9 @@ export class FlappyBlazarGame {
     this.firstPipeDone = false;
     this.lastGapTop    = -1;
     this.groundScroll  = 0;
-    this._boostLevel   = 0;
-    this._boosting     = false;
+    this._boostLevel    = 0;
+    this._boosting      = false;
+    this._boostHoldTime = 0;
     this._milestoneTimer = 0;
     this._rings        = [];
     this._floatingTexts = [];
@@ -362,10 +358,18 @@ export class FlappyBlazarGame {
 
   private step(dt: number) {
     // ── Boost accumulation ────────────────────────────────────────────────────
+    // Holding mouse: 15s ramp to max speed (0.2/s). Every 15s cycle → orb effect + 50pts.
+    // Releasing: speed decays normally, hold timer resets.
     if (this._boosting && this.started && !this.dead) {
-      this._boostLevel = Math.min(3.0, this._boostLevel + dt * 0.55);
+      this._boostLevel    = Math.min(3.0, this._boostLevel + dt * 0.2);
+      this._boostHoldTime += dt;
+      if (this._boostHoldTime >= 15) {
+        this._boostHoldTime -= 15;
+        this.triggerBoostUnlock();
+      }
     } else {
-      this._boostLevel = Math.max(0, this._boostLevel - dt * 5);
+      this._boostLevel    = Math.max(0, this._boostLevel - dt * 5);
+      this._boostHoldTime = 0;
     }
 
     // ── Orb particles ─────────────────────────────────────────────────────────
@@ -511,6 +515,48 @@ export class FlappyBlazarGame {
     }
   }
 
+  private triggerBoostUnlock() {
+    this.score += 50;
+    this.cb.onScoreChange(this.score);
+
+    this._milestoneTimer = 2.8;
+    const cx = this.W * BLAZAR_X_RATIO + ORB_X_OFFSET;
+    const cy = this._cursorY > 0 ? this._cursorY : this.y;
+
+    for (let i = 0; i < 5; i++) {
+      this._rings.push({ x: cx, y: cy, r: 8 + i * 24, life: 1.4 });
+    }
+    for (let i = 0; i < 120; i++) {
+      const angle = (Math.PI * 2 * i) / 120 + (Math.random() - 0.5) * 0.2;
+      const speed = 120 + Math.random() * 280;
+      this._orbParticles.push({
+        x: cx, y: cy,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        life: 1,
+        size: 5 + Math.random() * 6,
+        decayRate: 0.45 + Math.random() * 0.4,
+        rainbow: true,
+      });
+    }
+
+    this._floatingTexts.push({
+      x: this.W * BLAZAR_X_RATIO,
+      y: this.y - 40,
+      text: '⚡ 能量解锁！+50',
+      life: 1.5,
+    });
+
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      const ut = new SpeechSynthesisUtterance('能量解锁！');
+      ut.lang  = 'zh-CN';
+      ut.rate  = 1.1;
+      ut.pitch = 1.5;
+      window.speechSynthesis.cancel();
+      window.speechSynthesis.speak(ut);
+    }
+  }
+
   private spawnPipe() {
     const minTop   = PIPE_MARGIN;
     const maxTop   = this.H - GROUND_H - this._pipeGap - PIPE_MARGIN;
@@ -538,10 +584,11 @@ export class FlappyBlazarGame {
   }
 
   private die() {
-    this.dead = true;
-    this.deathFlash = 15;
-    this._boosting  = false;
-    this._boostLevel = 0;
+    this.dead           = true;
+    this.deathFlash     = 15;
+    this._boosting      = false;
+    this._boostLevel    = 0;
+    this._boostHoldTime = 0;
     audio.stopBgMusic();
     audio.playGameOver();
     this.cb.onGameOver(this.score);
@@ -579,7 +626,7 @@ export class FlappyBlazarGame {
       if (this.settings.mode === 'move') {
         ctx.font = '13px sans-serif';
         ctx.fillStyle = '#888';
-        ctx.fillText('按住鼠标左键可加速', W / 2, (H - GROUND_H) / 2 + 46);
+        ctx.fillText('按住鼠标左键加速，持续15秒触发能量特效+50分', W / 2, (H - GROUND_H) / 2 + 46);
       }
       ctx.textAlign = 'left';
     }

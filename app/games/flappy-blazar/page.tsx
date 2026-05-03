@@ -25,19 +25,14 @@ function formatTime(seconds: number): string {
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
-const DIFFICULTY_LABELS = ['', '轻松', '普通', '困难', '极难', '地狱', '深渊', '炼狱', '混沌', '噩梦', '超神'];
+const DIFFICULTY_LABELS = ['', '轻松', '普通', '困难', '极难', '地狱'];
 const DIFFICULTY_DESCS  = [
   '',
-  '间距宽，速度慢，通道基本平稳',
-  '适中难度，轻微抖动',
-  '间距收窄，速度加快，通道跳跃明显',
-  '间距较小，速度较快，大幅随机跳跃',
-  '最窄间距，极速，通道剧烈随机',
-  '比地狱更密更快，没有喘息空间',
-  '极窄通道，反应时间不足半秒',
-  '屏幕几乎被柱子填满，精准到像素',
-  '只有超人类反应才能存活',
-  '理论上可以通过的最高难度',
+  '间距较宽，速度适中，通道平稳',
+  '间距收窄，速度略快，通道有抖动',
+  '间距明显变小，速度加快，通道跳跃明显',
+  '间距较小，速度较快，通道大幅随机跳跃',
+  '最窄间距，高速，通道剧烈变换',
 ];
 
 export default function FlappyBlazarPage() {
@@ -252,7 +247,7 @@ export default function FlappyBlazarPage() {
                   <input
                     className={styles.slider}
                     type="range"
-                    min={1} max={10} step={1}
+                    min={1} max={5} step={1}
                     value={settings.difficulty}
                     onChange={(e) => handleSettingChange('difficulty', +e.target.value)}
                   />
