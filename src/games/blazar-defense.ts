@@ -825,11 +825,63 @@ export class BlazerDefenseGame {
     audio.playBlazarSuperAttack();
   }
 
-  /** Immediately fire one beam shot (called on correct grid-number tap). */
+  /** Immediately fire one beam shot (called on correct grid-number tap).
+   *  Always produces a visible beam — hits nearest eligible monster if any,
+   *  otherwise fires straight up toward the top of the screen. */
   fireOnce(): void {
     if (this.dead || this.won || this.energy < 1) return;
-    this.shoot();
-    this.shootTimer = 0; // reset so next auto-shot doesn't fire too soon
+    this.shootTimer = 0;
+
+    // Try normal shot first (hits nearest monster)
+    const eligible = this.monsters.filter(m => m.progress >= MIN_SHOOT_PROGRESS);
+    const target = eligible.reduce<Monster | null>(
+      (best, m) => (best === null || m.progress > best.progress) ? m : best,
+      null,
+    );
+
+    const dw = 55;
+    const dh = dw * ((this.blazarSprite?.height ?? 1595) / (this.blazarSprite?.width ?? 500));
+    const bx = this.blazarX;
+    const by = this.blazarY + this.blazarBob - dh + 18;
+
+    if (target) {
+      // Hit the monster
+      target.hp--;
+      target.hitFlash = 1;
+      const tx = this.laneX(target.lane);
+      const ty = this.monsterY(target.progress);
+      this.beams.push({ x1: bx, y1: by, x2: tx, y2: ty, life: 1 });
+      const muzzleAngle = Math.atan2(ty - by, tx - bx);
+      for (let i = 0; i < 10; i++) {
+        const a = muzzleAngle + (Math.random() - 0.5) * 0.7;
+        const s = 70 + Math.random() * 110;
+        this.particles.push({ x: bx, y: by, vx: Math.cos(a)*s, vy: Math.sin(a)*s,
+          life: 1, size: 2 + Math.random() * 3, color: i%2===0 ? '#00ffee' : '#ffffff' });
+      }
+      if (target.hp <= 0) {
+        this.monstersKilled++;
+        const mx = this.laneX(target.lane), my = this.monsterY(target.progress);
+        for (let i = 0; i < 22; i++) {
+          const a = Math.random() * Math.PI * 2, s = 55 + Math.random() * 110;
+          this.particles.push({ x: mx, y: my, vx: Math.cos(a)*s, vy: Math.sin(a)*s,
+            life: 1, size: 3 + Math.random() * 5, color: i%2===0 ? '#ff6600' : '#ffcc00' });
+        }
+        this.monsters = this.monsters.filter(m => m.id !== target.id);
+        audio.playPop(0);
+      }
+    } else {
+      // No eligible monster — fire straight up toward screen top as visual feedback
+      const tx = bx + (Math.random() - 0.5) * this.W * 0.5; // slight random spread
+      const ty = this.H * 0.05;
+      this.beams.push({ x1: bx, y1: by, x2: tx, y2: ty, life: 1 });
+      for (let i = 0; i < 8; i++) {
+        const a = Math.atan2(ty - by, tx - bx) + (Math.random() - 0.5) * 0.5;
+        const s = 60 + Math.random() * 90;
+        this.particles.push({ x: bx, y: by, vx: Math.cos(a)*s, vy: Math.sin(a)*s,
+          life: 1, size: 2 + Math.random() * 3, color: i%2===0 ? '#00ffee' : '#ffffff' });
+      }
+      audio.playPop(0);
+    }
   }
 
   // ── Destroy ─────────────────────────────────────────────────────────────────
