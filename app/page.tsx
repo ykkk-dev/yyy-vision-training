@@ -31,6 +31,13 @@ const GAMES: { id: string; title: string; description: string; href: string; ico
     img: '/assets/blazar_ultraman.png',
     href: '/games/flappy-blazar',
   },
+  {
+    id: 'blazar-defense',
+    title: '布莱泽防御战',
+    description: '发射光波消灭怪兽！点击数字格补充能量，坚持10分钟胜利',
+    img: '/assets/blazar_ultraman.png',
+    href: '/games/blazar-defense',
+  },
 ];
 
 export default function HomePage() {
