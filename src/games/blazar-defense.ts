@@ -245,6 +245,32 @@ export class BlazerDefenseGame {
   private step(dt: number) {
     if (this.dead || this.won) return;
 
+    this.elapsed += dt;
+
+    // Victory check
+    if (this.elapsed >= VICTORY_SECONDS) {
+      this.won = true;
+      colorFlash.stop();
+      audio.stopBgMusic();
+      audio.playCombo(5);
+      this.cb.onVictory(this.monstersKilled);
+      return;
+    }
+
+    // Energy drain while playing
+    if (this.energy > 0) {
+      this.energy = Math.max(0, this.energy - this.cfg.drainPerSec * dt);
+      this.cb.onEnergyChange(this.energy);
+    }
+
+    // Blazar red flash when energy empty
+    this.blazarFlash = this.energy < 1
+      ? (Math.sin(Date.now() / 200) > 0 ? 1 : 0)
+      : 0;
+
+    // Super attack flash decay
+    if (this.superFlash > 0) this.superFlash = Math.max(0, this.superFlash - dt * 2);
+
     // Monster spawn
     this.spawnTimer += dt;
     if (this.spawnTimer >= this.cfg.spawnInterval) {
@@ -267,8 +293,30 @@ export class BlazerDefenseGame {
         this.cb.onHpChange(this.hp);
         if (this.hp <= 0) { this.die(); return; }
       }
-      // If energy > 0, Blazar blocked the monster automatically (no damage)
     }
+
+    // Auto-shoot when energy available
+    if (this.energy > 0) {
+      this.shootTimer += dt;
+      if (this.shootTimer >= SHOOT_INTERVAL) {
+        this.shootTimer = 0;
+        this.shoot();
+      }
+    } else {
+      this.shootTimer = 0;
+    }
+
+    // Decay beams
+    for (const b of this.beams) b.life = Math.max(0, b.life - dt * 3);
+    this.beams = this.beams.filter(b => b.life > 0);
+
+    // Move particles
+    for (const p of this.particles) {
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.life = Math.max(0, p.life - dt * 1.4);
+    }
+    this.particles = this.particles.filter(p => p.life > 0);
   }
 
   private die() {
@@ -355,6 +403,40 @@ export class BlazerDefenseGame {
     }
   }
 
+  private shoot() {
+    // Target the nearest monster (highest progress) across all lanes
+    const target = this.monsters.reduce<Monster | null>(
+      (best, m) => (best === null || m.progress > best.progress) ? m : best,
+      null,
+    );
+    if (!target) return;
+
+    target.hp--;
+    target.hitFlash = 1;
+
+    this.beams.push({ lane: target.lane, targetProgress: target.progress, life: 1 });
+
+    if (target.hp <= 0) {
+      this.monstersKilled++;
+      const mx = this.laneX(target.lane);
+      const my = this.monsterY(target.progress);
+      for (let i = 0; i < 22; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const speed = 55 + Math.random() * 110;
+        this.particles.push({
+          x: mx, y: my,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          life: 1,
+          size: 3 + Math.random() * 5,
+          color: i % 2 === 0 ? '#ff6600' : '#ffcc00',
+        });
+      }
+      this.monsters = this.monsters.filter(m => m.id !== target.id);
+      audio.playPop(0);
+    }
+  }
+
   private spawnMonster() {
     const lane  = Math.floor(Math.random() * 3) as Lane;
     const emoji = MONSTER_EMOJIS[Math.floor(Math.random() * MONSTER_EMOJIS.length)]!;
@@ -368,8 +450,36 @@ export class BlazerDefenseGame {
       hitFlash: 0,
     });
   }
-  private drawBeams(_ctx: CanvasRenderingContext2D)    { /* Task 4 */ }
-  private drawParticles(_ctx: CanvasRenderingContext2D){ /* Task 4 */ }
+  private drawBeams(ctx: CanvasRenderingContext2D) {
+    for (const b of this.beams) {
+      const x = this.laneX(b.lane);
+      ctx.save();
+      ctx.globalAlpha = b.life;
+      ctx.strokeStyle = '#00ffee';
+      ctx.lineWidth   = 2 + b.life * 3;
+      ctx.shadowColor = '#00ffff';
+      ctx.shadowBlur  = 14;
+      ctx.beginPath();
+      ctx.moveTo(x, this.blazarY);
+      ctx.lineTo(x, this.monsterY(b.targetProgress));
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  private drawParticles(ctx: CanvasRenderingContext2D) {
+    for (const p of this.particles) {
+      ctx.save();
+      ctx.globalAlpha = p.life;
+      ctx.fillStyle   = p.color;
+      ctx.shadowColor = p.color;
+      ctx.shadowBlur  = 6;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size * p.life, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
 
   private drawBlazar(ctx: CanvasRenderingContext2D) {
     const x = this.blazarX, y = this.blazarY;
