@@ -95,8 +95,8 @@ interface Monster {
   progress: number;  // 0 = top (small/far), 1 = Blazar level (huge/close)
   hp: number;
   maxHp: number;
-  emoji: string;
-  hitFlash: number;  // 1→0, white flash on hit
+  spriteIdx: number;  // index into monsterSprites[]
+  hitFlash: number;   // 1→0, white flash on hit
 }
 
 interface BeamEffect {
@@ -152,6 +152,7 @@ export class BlazerDefenseGame {
   private blazarFlash = 0;  // 0|1 red flash when energy=0
 
   private blazarSprite: HTMLCanvasElement | null = null;
+  private monsterSprites: (HTMLCanvasElement | null)[] = [];
   private running = false;
   private raf = 0;
   private lastT = 0;
@@ -170,6 +171,7 @@ export class BlazerDefenseGame {
     this.resize();
     this.init();
     this.loadSprite();
+    this.loadMonsterSprites();
     colorFlash.start(settings.bgSwitchMinutes);
 
     this.running = true;
@@ -230,6 +232,21 @@ export class BlazerDefenseGame {
     };
     // Attack-pose image (back view, arms raised toward enemies)
     img.src = '/assets/blazar_defense.png';
+  }
+
+  private loadMonsterSprites() {
+    this.monsterSprites = new Array(25).fill(null);
+    for (let i = 0; i < 25; i++) {
+      const img = new Image();
+      const idx = i;
+      img.onload = () => {
+        const oc = document.createElement('canvas');
+        oc.width = img.width; oc.height = img.height;
+        oc.getContext('2d')!.drawImage(img, 0, 0);
+        this.monsterSprites[idx] = oc;
+      };
+      img.src = `/assets/monsters/monster_${String(i).padStart(2, '0')}.png`;
+    }
   }
 
   pause()  { this.paused = true; }
@@ -390,45 +407,54 @@ export class BlazerDefenseGame {
 
   private drawMonsters(ctx: CanvasRenderingContext2D) {
     for (const m of this.monsters) {
-      const x    = this.laneX(m.lane);
-      const y    = this.monsterY(m.progress);
-      const size = this.monsterSize(m.progress);
-      const half = size / 2;
+      const x      = this.laneX(m.lane);
+      const y      = this.monsterY(m.progress);
+      const size   = this.monsterSize(m.progress);
+      const sprite = this.monsterSprites[m.spriteIdx] ?? null;
 
       ctx.save();
-      ctx.shadowColor = m.hitFlash > 0 ? '#ffffff' : '#ff2200';
-      ctx.shadowBlur  = 15 + m.progress * 20;
+      ctx.shadowColor = m.hitFlash > 0 ? '#ffffff' : '#ff3300';
+      ctx.shadowBlur  = 18 + m.progress * 28;
 
-      const grad = ctx.createLinearGradient(x - half, y - half, x - half, y + half);
-      if (m.hitFlash > 0) {
-        grad.addColorStop(0, `rgba(255,255,255,${m.hitFlash})`);
-        grad.addColorStop(1, `rgba(210,210,210,${m.hitFlash * 0.8})`);
+      if (sprite) {
+        const sw = size;
+        const sh = sw * (sprite.height / sprite.width);
+        const dx = x - sw / 2;
+        const dy = y - sh / 2;
+
+        if (m.hitFlash > 0) {
+          // Draw sprite twice: normal + white overlay for flash
+          ctx.globalAlpha = 0.85;
+          ctx.drawImage(sprite, dx, dy, sw, sh);
+          ctx.globalAlpha = m.hitFlash * 0.6;
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(dx, dy, sw, sh);
+          ctx.globalCompositeOperation = 'source-over';
+        } else {
+          ctx.drawImage(sprite, dx, dy, sw, sh);
+        }
+
+        // HP bar below sprite
+        if (m.maxHp > 1) {
+          ctx.globalAlpha = 1;
+          ctx.shadowBlur = 0;
+          const barY = dy + sh + 3;
+          ctx.fillStyle = '#333';
+          ctx.fillRect(dx, barY, sw, 4);
+          ctx.fillStyle = '#ff4400';
+          ctx.fillRect(dx, barY, sw * (m.hp / m.maxHp), 4);
+        }
       } else {
-        grad.addColorStop(0, '#aa0000');
-        grad.addColorStop(1, '#440000');
+        // Fallback: colored box while sprite loads
+        const half = size / 2;
+        ctx.fillStyle = m.hitFlash > 0 ? '#ffffff' : '#882200';
+        ctx.beginPath();
+        ctx.roundRect(x - half, y - half, size, size, Math.max(3, size * 0.14));
+        ctx.fill();
       }
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.roundRect(x - half, y - half, size, size, Math.max(3, size * 0.14));
-      ctx.fill();
+
       ctx.restore();
-
-      // Emoji face
-      ctx.font = `${Math.round(size * 0.68)}px sans-serif`;
-      ctx.textAlign    = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(m.emoji, x, y);
-      ctx.textAlign    = 'left';
-      ctx.textBaseline = 'alphabetic';
-
-      // HP bar (only if monster has >1 max HP)
-      if (m.maxHp > 1) {
-        const bw = size, barY = y + half + 3;
-        ctx.fillStyle = '#222';
-        ctx.fillRect(x - bw / 2, barY, bw, 4);
-        ctx.fillStyle = '#ff4400';
-        ctx.fillRect(x - bw / 2, barY, bw * (m.hp / m.maxHp), 4);
-      }
     }
   }
 
@@ -486,13 +512,13 @@ export class BlazerDefenseGame {
   }
 
   private spawnMonster() {
-    const lane  = Math.floor(Math.random() * 3) as Lane;
-    const emoji = MONSTER_EMOJIS[Math.floor(Math.random() * MONSTER_EMOJIS.length)]!;
+    const lane      = Math.floor(Math.random() * 3) as Lane;
+    const spriteIdx = Math.floor(Math.random() * 25);
     this.monsters.push({
       id: this.monsterIdSeq++,
       lane,
       progress: 0,
-      emoji,
+      spriteIdx,
       hp: this.cfg.monsterHp,
       maxHp: this.cfg.monsterHp,
       hitFlash: 0,
