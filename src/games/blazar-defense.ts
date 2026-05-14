@@ -503,12 +503,56 @@ export class BlazerDefenseGame {
     ctx.restore();
   }
 
-  private drawLowEnergyWarning(_ctx: CanvasRenderingContext2D, _W: number, _H: number) { /* Task 5 */ }
+  private drawLowEnergyWarning(ctx: CanvasRenderingContext2D, W: number, H: number) {
+    if (this.energy > 20) return;
+    const pulse = 0.5 + Math.sin(Date.now() / 120) * 0.5;
+    const alpha = ((20 - this.energy) / 20) * pulse * 0.45;
+    const bw = 28;
+    const edge = (
+      x1: number, y1: number, x2: number, y2: number,
+      rx: number, ry: number, rw: number, rh: number,
+    ) => {
+      const g = ctx.createLinearGradient(x1, y1, x2, y2);
+      g.addColorStop(0, `rgba(255,0,0,${alpha})`);
+      g.addColorStop(1, 'rgba(255,0,0,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(rx, ry, rw, rh);
+    };
+    edge(0,    0,    0,    bw,   0,      0,      W,  bw);  // top
+    edge(0,    H-bw, 0,    H,    0,      H - bw, W,  bw);  // bottom
+    edge(0,    0,    bw,   0,    0,      0,      bw, H);   // left
+    edge(W-bw, 0,    W,    0,    W - bw, 0,      bw, H);   // right
+  }
 
   // ── Public API for React ────────────────────────────────────────────────────
 
-  rechargeEnergy(_amount: number): void { /* Task 5 */ }
-  triggerSuperAttack(): void { /* Task 5 */ }
+  rechargeEnergy(amount: number): void {
+    this.energy = Math.min(100, this.energy + amount);
+    this.cb.onEnergyChange(this.energy);
+  }
+
+  triggerSuperAttack(): void {
+    this.monsters = []; // wipe all monsters
+    this.energy = Math.min(100, this.energy + ENERGY_COMPLETION_BONUS);
+    this.cb.onEnergyChange(this.energy);
+    this.superFlash = 1.0;
+
+    // Burst particles from screen centre
+    const cx = this.W / 2, cy = this.H * 0.38;
+    for (let i = 0; i < 80; i++) {
+      const angle = (Math.PI * 2 * i) / 80;
+      const speed = 90 + Math.random() * 200;
+      this.particles.push({
+        x: cx, y: cy,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        life: 1,
+        size: 4 + Math.random() * 6,
+        color: i % 3 === 0 ? '#00ffff' : i % 3 === 1 ? '#ffffff' : '#88ffff',
+      });
+    }
+    audio.playPop(1);
+  }
 
   // ── Destroy ─────────────────────────────────────────────────────────────────
 
