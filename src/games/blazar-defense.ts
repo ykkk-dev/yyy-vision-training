@@ -832,8 +832,8 @@ export class BlazerDefenseGame {
     if (this.dead || this.won || this.energy < 1) return;
     this.shootTimer = 0;
 
-    // Try normal shot first (hits nearest monster)
-    const eligible = this.monsters.filter(m => m.progress >= MIN_SHOOT_PROGRESS);
+    // Target any visible monster (no MIN_SHOOT_PROGRESS limit — user fired deliberately)
+    const eligible = this.monsters.filter(m => m.progress > 0);
     const target = eligible.reduce<Monster | null>(
       (best, m) => (best === null || m.progress > best.progress) ? m : best,
       null,
