@@ -212,7 +212,6 @@ export default function BlazerDefensePage() {
           {gridNumbers.map(num => {
             const clicked = clickedNumbers.has(num);
             const isWrong = wrongFlash === num;
-            const isNext  = num === nextExpected && !clicked;
             return (
               <button
                 key={num}
@@ -220,7 +219,6 @@ export default function BlazerDefensePage() {
                   styles.cell,
                   clicked ? styles.cellClicked : '',
                   isWrong ? styles.cellWrong   : '',
-                  isNext  ? styles.cellNext    : '',
                 ].join(' ')}
                 onClick={() => handleNumberClick(num)}
                 disabled={clicked}

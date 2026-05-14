@@ -99,9 +99,15 @@ interface Monster {
 }
 
 interface BeamEffect {
-  lane: Lane;
-  targetProgress: number; // monster's progress at time of shot
-  life: number;           // 1→0
+  x1: number; y1: number;  // Blazar muzzle position
+  x2: number; y2: number;  // monster centre at time of shot
+  life: number;             // 1→0
+}
+
+interface FloatingText {
+  x: number; y: number;
+  text: string;
+  life: number;  // 1→0
 }
 
 interface Particle {
@@ -133,9 +139,10 @@ export class BlazerDefenseGame {
   private won     = false;
   private paused  = false;
 
-  private monsters:  Monster[]    = [];
-  private beams:     BeamEffect[] = [];
-  private particles: Particle[]   = [];
+  private monsters:      Monster[]      = [];
+  private beams:         BeamEffect[]   = [];
+  private particles:     Particle[]     = [];
+  private floatingTexts: FloatingText[] = [];
   private monsterIdSeq   = 0;
   private monstersKilled = 0;
   private spawnTimer = 0;
@@ -194,9 +201,10 @@ export class BlazerDefenseGame {
     this.elapsed = 0;
     this.dead    = false;
     this.won     = false;
-    this.monsters  = [];
-    this.beams     = [];
-    this.particles = [];
+    this.monsters      = [];
+    this.beams         = [];
+    this.particles     = [];
+    this.floatingTexts = [];
     this.spawnTimer    = 0;
     this.shootTimer    = 0;
     this.superFlash    = 0;
@@ -317,6 +325,13 @@ export class BlazerDefenseGame {
       p.life = Math.max(0, p.life - dt * 1.4);
     }
     this.particles = this.particles.filter(p => p.life > 0);
+
+    // Move floating texts upward and fade
+    for (const ft of this.floatingTexts) {
+      ft.y -= dt * 52;
+      ft.life = Math.max(0, ft.life - dt * 0.75);
+    }
+    this.floatingTexts = this.floatingTexts.filter(ft => ft.life > 0);
   }
 
   private die() {
@@ -336,11 +351,29 @@ export class BlazerDefenseGame {
     this.drawBeams(ctx);
     this.drawParticles(ctx);
     this.drawBlazar(ctx);
+    this.drawFloatingTexts(ctx);
     this.drawLowEnergyWarning(ctx, W, H);
     if (this.superFlash > 0) {
-      ctx.fillStyle = `rgba(200,255,255,${this.superFlash * 0.85})`;
+      ctx.fillStyle = `rgba(200,255,255,${Math.min(1, this.superFlash) * 0.9})`;
       ctx.fillRect(0, 0, W, H);
     }
+  }
+
+  private drawFloatingTexts(ctx: CanvasRenderingContext2D) {
+    for (const ft of this.floatingTexts) {
+      ctx.save();
+      ctx.globalAlpha    = ft.life;
+      ctx.font           = `bold ${Math.round(32 + (1 - ft.life) * 16)}px sans-serif`;
+      ctx.textAlign      = 'center';
+      ctx.textBaseline   = 'middle';
+      ctx.fillStyle      = `hsl(${(Date.now() / 5) % 360}, 100%, 72%)`;
+      ctx.shadowColor    = '#ffffff';
+      ctx.shadowBlur     = 24;
+      ctx.fillText(ft.text, ft.x, ft.y);
+      ctx.restore();
+    }
+    ctx.textAlign    = 'left';
+    ctx.textBaseline = 'alphabetic';
   }
 
   private drawBackground(ctx: CanvasRenderingContext2D, W: number, H: number) {
@@ -404,7 +437,6 @@ export class BlazerDefenseGame {
   }
 
   private shoot() {
-    // Target the nearest monster (highest progress) across all lanes
     const target = this.monsters.reduce<Monster | null>(
       (best, m) => (best === null || m.progress > best.progress) ? m : best,
       null,
@@ -414,17 +446,34 @@ export class BlazerDefenseGame {
     target.hp--;
     target.hitFlash = 1;
 
-    this.beams.push({ lane: target.lane, targetProgress: target.progress, life: 1 });
+    // Beam fires from Blazar's muzzle (slightly above centre) diagonally to monster
+    const bx = this.blazarX;
+    const by = this.blazarY - 38;
+    const tx = this.laneX(target.lane);
+    const ty = this.monsterY(target.progress);
+
+    this.beams.push({ x1: bx, y1: by, x2: tx, y2: ty, life: 1 });
+
+    // Muzzle-flash particles burst toward monster
+    const muzzleAngle = Math.atan2(ty - by, tx - bx);
+    for (let i = 0; i < 10; i++) {
+      const a = muzzleAngle + (Math.random() - 0.5) * 0.7;
+      const spd = 70 + Math.random() * 110;
+      this.particles.push({
+        x: bx, y: by,
+        vx: Math.cos(a) * spd, vy: Math.sin(a) * spd,
+        life: 1, size: 2 + Math.random() * 3,
+        color: i % 2 === 0 ? '#00ffee' : '#ffffff',
+      });
+    }
 
     if (target.hp <= 0) {
       this.monstersKilled++;
-      const mx = this.laneX(target.lane);
-      const my = this.monsterY(target.progress);
       for (let i = 0; i < 22; i++) {
         const angle = Math.random() * Math.PI * 2;
         const speed = 55 + Math.random() * 110;
         this.particles.push({
-          x: mx, y: my,
+          x: tx, y: ty,
           vx: Math.cos(angle) * speed,
           vy: Math.sin(angle) * speed,
           life: 1,
@@ -452,17 +501,41 @@ export class BlazerDefenseGame {
   }
   private drawBeams(ctx: CanvasRenderingContext2D) {
     for (const b of this.beams) {
-      const x = this.laneX(b.lane);
       ctx.save();
       ctx.globalAlpha = b.life;
+
+      // Outer glow beam
       ctx.strokeStyle = '#00ffee';
-      ctx.lineWidth   = 2 + b.life * 3;
+      ctx.lineWidth   = 3 + b.life * 5;
       ctx.shadowColor = '#00ffff';
-      ctx.shadowBlur  = 14;
+      ctx.shadowBlur  = 20;
+      ctx.lineCap     = 'round';
       ctx.beginPath();
-      ctx.moveTo(x, this.blazarY);
-      ctx.lineTo(x, this.monsterY(b.targetProgress));
+      ctx.moveTo(b.x1, b.y1);
+      ctx.lineTo(b.x2, b.y2);
       ctx.stroke();
+
+      // Inner white-hot core
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth   = 1.5;
+      ctx.shadowBlur  = 6;
+      ctx.beginPath();
+      ctx.moveTo(b.x1, b.y1);
+      ctx.lineTo(b.x2, b.y2);
+      ctx.stroke();
+
+      // Impact flash at the monster position (bright at start, fades)
+      if (b.life > 0.55) {
+        const t = (b.life - 0.55) / 0.45;
+        ctx.globalAlpha = t * b.life;
+        ctx.fillStyle   = '#00ffff';
+        ctx.shadowColor = '#ffffff';
+        ctx.shadowBlur  = 28;
+        ctx.beginPath();
+        ctx.arc(b.x2, b.y2, 10 * t, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
       ctx.restore();
     }
   }
@@ -536,21 +609,30 @@ export class BlazerDefenseGame {
     this.monsters = [];
     this.energy = Math.min(100, this.energy + ENERGY_COMPLETION_BONUS);
     this.cb.onEnergyChange(this.energy);
-    this.superFlash = 1.0;
+    this.superFlash = 1.4; // brighter flash
 
-    // Burst particles from screen centre
-    const cx = this.W / 2, cy = this.H * 0.38;
-    for (let i = 0; i < 80; i++) {
-      const angle = (Math.PI * 2 * i) / 80;
-      const speed = 90 + Math.random() * 200;
-      this.particles.push({
-        x: cx, y: cy,
-        vx: Math.cos(angle) * speed,
-        vy: Math.sin(angle) * speed,
-        life: 1,
-        size: 4 + Math.random() * 6,
-        color: i % 3 === 0 ? '#00ffff' : i % 3 === 1 ? '#ffffff' : '#88ffff',
-      });
+    // "大招！" floating text at centre
+    this.floatingTexts.push({ x: this.W / 2, y: this.H * 0.35, text: '⚡ 大招！', life: 1 });
+
+    // Burst particles from Blazar position and all 3 lanes
+    const origins: [number, number][] = [
+      [this.blazarX, this.blazarY - 40],
+      [this.laneX(0), this.H * 0.28],
+      [this.laneX(1), this.H * 0.22],
+      [this.laneX(2), this.H * 0.28],
+    ];
+    for (const [cx, cy] of origins) {
+      for (let i = 0; i < 28; i++) {
+        const angle = (Math.PI * 2 * i) / 28;
+        const speed = 80 + Math.random() * 220;
+        this.particles.push({
+          x: cx, y: cy,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          life: 1, size: 4 + Math.random() * 7,
+          color: i % 3 === 0 ? '#00ffff' : i % 3 === 1 ? '#ffffff' : '#ffff44',
+        });
+      }
     }
     audio.playPop(1);
   }
