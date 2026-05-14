@@ -1,0 +1,89 @@
+<h2>怪兽视觉风格</h2>
+<p class="subtitle">怪兽从远处冲过来，越来越大。选哪种风格？</p>
+
+<div class="cards" style="gap:20px; display:flex; flex-wrap:wrap; justify-content:center;">
+
+  <!-- Option A: CSS drawn monsters -->
+  <div class="card" data-choice="A" onclick="toggleSelect(this)" style="width:250px; flex:0 0 250px;">
+    <div class="card-image" style="background:#0a0020; padding:16px; border-radius:8px 8px 0 0; min-height:140px; display:flex; align-items:center; justify-content:center; gap:16px;">
+      <div style="display:flex;flex-direction:column;align-items:center;gap:4px;">
+        <div style="width:20px;height:28px;background:#cc2200;border-radius:4px 4px 0 0;position:relative;">
+          <div style="position:absolute;top:-8px;left:2px;width:6px;height:8px;background:#cc2200;border-radius:2px 2px 0 0;"></div>
+          <div style="position:absolute;top:-8px;right:2px;width:6px;height:8px;background:#cc2200;border-radius:2px 2px 0 0;"></div>
+          <div style="position:absolute;top:6px;left:3px;width:5px;height:5px;background:#ff6600;border-radius:50%;"></div>
+          <div style="position:absolute;top:6px;right:3px;width:5px;height:5px;background:#ff6600;border-radius:50%;"></div>
+        </div>
+        <div style="font-size:9px;color:#888;">远</div>
+      </div>
+      <div style="display:flex;flex-direction:column;align-items:center;gap:4px;">
+        <div style="width:36px;height:50px;background:#dd3300;border-radius:6px 6px 0 0;position:relative;">
+          <div style="position:absolute;top:-12px;left:3px;width:10px;height:12px;background:#dd3300;border-radius:3px 3px 0 0;"></div>
+          <div style="position:absolute;top:-12px;right:3px;width:10px;height:12px;background:#dd3300;border-radius:3px 3px 0 0;"></div>
+          <div style="position:absolute;top:10px;left:5px;width:9px;height:9px;background:#ff4400;border-radius:50%;box-shadow:0 0 6px #ff4400;"></div>
+          <div style="position:absolute;top:10px;right:5px;width:9px;height:9px;background:#ff4400;border-radius:50%;box-shadow:0 0 6px #ff4400;"></div>
+          <div style="position:absolute;bottom:4px;left:8px;right:8px;height:6px;background:#aa2200;border-radius:3px;"></div>
+        </div>
+        <div style="font-size:9px;color:#888;">中</div>
+      </div>
+      <div style="display:flex;flex-direction:column;align-items:center;gap:4px;">
+        <div style="width:60px;height:80px;background:#ff3300;border-radius:8px 8px 0 0;position:relative;box-shadow:0 0 20px rgba(255,50,0,0.5);">
+          <div style="position:absolute;top:-18px;left:5px;width:16px;height:18px;background:#ff3300;border-radius:4px 4px 0 0;"></div>
+          <div style="position:absolute;top:-18px;right:5px;width:16px;height:18px;background:#ff3300;border-radius:4px 4px 0 0;"></div>
+          <div style="position:absolute;top:16px;left:8px;width:14px;height:14px;background:#ff6600;border-radius:50%;box-shadow:0 0 10px #ff6600;"></div>
+          <div style="position:absolute;top:16px;right:8px;width:14px;height:14px;background:#ff6600;border-radius:50%;box-shadow:0 0 10px #ff6600;"></div>
+          <div style="position:absolute;bottom:8px;left:12px;right:12px;height:10px;background:#cc1100;border-radius:5px;"></div>
+        </div>
+        <div style="font-size:9px;color:#888;">近</div>
+      </div>
+    </div>
+    <div class="card-body">
+      <h3>A — CSS 绘制怪兽</h3>
+      <p>用代码画出卡通怪兽剪影，颜色鲜艳、轮廓清晰，随距离缩放。加载快，对弱视刺激友好。</p>
+    </div>
+  </div>
+
+  <!-- Option B: Emoji monsters -->
+  <div class="card" data-choice="B" onclick="toggleSelect(this)" style="width:250px; flex:0 0 250px;">
+    <div class="card-image" style="background:#0a0020; padding:16px; border-radius:8px 8px 0 0; min-height:140px; display:flex; align-items:center; justify-content:center; gap:20px;">
+      <div style="display:flex;flex-direction:column;align-items:center;gap:4px;">
+        <div style="font-size:18px; filter:drop-shadow(0 0 4px red);">👹</div>
+        <div style="font-size:9px;color:#888;">远</div>
+      </div>
+      <div style="display:flex;flex-direction:column;align-items:center;gap:4px;">
+        <div style="font-size:36px; filter:drop-shadow(0 0 8px red);">👹</div>
+        <div style="font-size:9px;color:#888;">中</div>
+      </div>
+      <div style="display:flex;flex-direction:column;align-items:center;gap:4px;">
+        <div style="font-size:60px; filter:drop-shadow(0 0 16px red);">👹</div>
+        <div style="font-size:9px;color:#888;">近</div>
+      </div>
+    </div>
+    <div class="card-body">
+      <h3>B — Emoji 怪兽（👹👾🐉）</h3>
+      <p>直接用 emoji 表示怪兽，颜色丰富，小朋友认识。可随机切换不同怪兽类型，增加趣味性。</p>
+    </div>
+  </div>
+
+  <!-- Option C: Glowing monster cards -->
+  <div class="card" data-choice="C" onclick="toggleSelect(this)" style="width:250px; flex:0 0 250px;">
+    <div class="card-image" style="background:#0a0020; padding:16px; border-radius:8px 8px 0 0; min-height:140px; display:flex; align-items:center; justify-content:center; gap:16px;">
+      <div style="display:flex;flex-direction:column;align-items:center;gap:4px;">
+        <div style="width:22px;height:30px;background:linear-gradient(#660000,#330000);border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:12px;box-shadow:0 0 8px rgba(255,0,0,0.4);">👹</div>
+        <div style="font-size:9px;color:#888;">远</div>
+      </div>
+      <div style="display:flex;flex-direction:column;align-items:center;gap:4px;">
+        <div style="width:44px;height:60px;background:linear-gradient(#880000,#440000);border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:28px;box-shadow:0 0 14px rgba(255,50,0,0.5);">👹</div>
+        <div style="font-size:9px;color:#888;">中</div>
+      </div>
+      <div style="display:flex;flex-direction:column;align-items:center;gap:4px;">
+        <div style="width:72px;height:96px;background:linear-gradient(#aa0000,#550000);border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:48px;box-shadow:0 0 24px rgba(255,0,0,0.7);">👹</div>
+        <div style="font-size:9px;color:#888;">近</div>
+      </div>
+    </div>
+    <div class="card-body">
+      <h3>C — 发光怪兽卡片（推荐）</h3>
+      <p>用发光色块作为怪兽身体，emoji 作为脸，随距离变大并加深红色发光。颜色对比强，对弱视训练最有效。</p>
+    </div>
+  </div>
+
+</div>

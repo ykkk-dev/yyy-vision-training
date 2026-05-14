@@ -1,0 +1,139 @@
+<h2>布莱泽防御战 — 游戏界面布局</h2>
+<p class="subtitle">布莱泽第一视角，消灭怪兽 + 九宫格补充能量。请选择你喜欢的界面布局方式：</p>
+
+<div class="cards" style="gap:24px; display:flex; flex-wrap:wrap; justify-content:center;">
+
+  <!-- Option A: Split Screen -->
+  <div class="card" data-choice="A" onclick="toggleSelect(this)" style="width:280px; flex:0 0 280px;">
+    <div class="card-image" style="background:#111; padding:12px; border-radius:8px 8px 0 0;">
+      <div style="display:flex; gap:4px; height:160px;">
+        <!-- Battle scene -->
+        <div style="flex:1.5; background: linear-gradient(180deg,#0a0020 0%,#1a003a 60%,#2d0050 100%); border-radius:6px; position:relative; overflow:hidden; border:2px solid #8844ff;">
+          <div style="position:absolute;top:4px;left:4px;right:4px;font-size:9px;color:#8cf;text-align:center;">⚡ 战斗场景</div>
+          <!-- Monsters -->
+          <div style="position:absolute; bottom:30px; left:50%; transform:translateX(-50%); display:flex; gap:6px;">
+            <div style="width:18px;height:22px;background:#ff4422;border-radius:3px 3px 0 0; opacity:0.9; font-size:8px;text-align:center;line-height:22px;">👾</div>
+            <div style="width:14px;height:16px;background:#cc2200;border-radius:3px 3px 0 0; opacity:0.7; font-size:7px;text-align:center;line-height:16px;">👾</div>
+            <div style="width:22px;height:28px;background:#ff5533;border-radius:3px 3px 0 0; opacity:0.95; font-size:9px;text-align:center;line-height:28px;">👾</div>
+          </div>
+          <!-- Light beam -->
+          <div style="position:absolute;bottom:0;left:50%;transform:translateX(-50%);width:4px;height:35px;background:linear-gradient(to top,#00ffff,transparent);border-radius:2px;"></div>
+          <!-- Blazar at bottom -->
+          <div style="position:absolute;bottom:0;left:50%;transform:translateX(-50%);font-size:16px;">🦸</div>
+          <!-- Energy bar -->
+          <div style="position:absolute;top:14px;left:6px;right:6px;height:4px;background:#333;border-radius:2px;">
+            <div style="width:60%;height:100%;background:linear-gradient(90deg,#ff4400,#ffaa00);border-radius:2px;"></div>
+          </div>
+        </div>
+        <!-- Grid panel -->
+        <div style="flex:1; background:#0d1a0d; border-radius:6px; border:2px solid #33ff66; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px;">
+          <div style="font-size:9px;color:#5fa;margin-bottom:2px;">🔢 补充能量</div>
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:2px;">
+            <div style="width:18px;height:18px;background:#1a2a1a;border:1px solid #33ff66;border-radius:2px;font-size:8px;text-align:center;line-height:18px;color:#5fa;">7</div>
+            <div style="width:18px;height:18px;background:#33ff66;border-radius:2px;font-size:8px;text-align:center;line-height:18px;color:#000;font-weight:bold;">2</div>
+            <div style="width:18px;height:18px;background:#1a2a1a;border:1px solid #33ff66;border-radius:2px;font-size:8px;text-align:center;line-height:18px;color:#5fa;">5</div>
+            <div style="width:18px;height:18px;background:#1a2a1a;border:1px solid #33ff66;border-radius:2px;font-size:8px;text-align:center;line-height:18px;color:#5fa;">9</div>
+            <div style="width:18px;height:18px;background:#1a2a1a;border:1px solid #33ff66;border-radius:2px;font-size:8px;text-align:center;line-height:18px;color:#5fa;">4</div>
+            <div style="width:18px;height:18px;background:#1a2a1a;border:1px solid #33ff66;border-radius:2px;font-size:8px;text-align:center;line-height:18px;color:#5fa;">8</div>
+            <div style="width:18px;height:18px;background:#1a2a1a;border:1px solid #33ff66;border-radius:2px;font-size:8px;text-align:center;line-height:18px;color:#5fa;">1</div>
+            <div style="width:18px;height:18px;background:#1a2a1a;border:1px solid #33ff66;border-radius:2px;font-size:8px;text-align:center;line-height:18px;color:#5fa;">3</div>
+            <div style="width:18px;height:18px;background:#1a2a1a;border:1px solid #33ff66;border-radius:2px;font-size:8px;text-align:center;line-height:18px;color:#5fa;">6</div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card-body">
+      <h3>A — 左右分屏</h3>
+      <p>左侧战斗 + 右侧数字格，始终同时显示。眼睛需要在两区域间快速切换，更强的视觉训练效果。</p>
+    </div>
+  </div>
+
+  <!-- Option B: Battle fullscreen + corner overlay -->
+  <div class="card" data-choice="B" onclick="toggleSelect(this)" style="width:280px; flex:0 0 280px;">
+    <div class="card-image" style="background:#111; padding:12px; border-radius:8px 8px 0 0;">
+      <div style="height:160px; background: linear-gradient(180deg,#0a0020 0%,#1a003a 60%,#2d0050 100%); border-radius:6px; position:relative; overflow:hidden; border:2px solid #8844ff;">
+        <!-- Full battle scene -->
+        <div style="position:absolute;top:50%;left:40%;transform:translate(-50%,-50%); display:flex; gap:8px; align-items:flex-end;">
+          <div style="font-size:10px; opacity:0.5;">👾</div>
+          <div style="font-size:16px; opacity:0.85;">👾</div>
+          <div style="font-size:20px; opacity:1;">👾</div>
+        </div>
+        <!-- Light beam -->
+        <div style="position:absolute;bottom:16px;left:50%;transform:translateX(-50%);width:5px;height:50px;background:linear-gradient(to top,#00ffff,transparent);border-radius:2px;"></div>
+        <div style="position:absolute;bottom:0;left:50%;transform:translateX(-50%);font-size:18px;">🦸</div>
+        <!-- Energy bar full width top -->
+        <div style="position:absolute;top:0;left:0;right:0;height:6px;background:#333;">
+          <div style="width:45%;height:100%;background:linear-gradient(90deg,#ff2200,#ff8800);animation:none;"></div>
+        </div>
+        <div style="position:absolute;top:8px;left:4px;font-size:8px;color:#f88;">⚡45%</div>
+        <!-- Corner grid overlay -->
+        <div style="position:absolute;bottom:4px;right:4px;background:rgba(0,20,0,0.85);border:1px solid #33ff66;border-radius:4px;padding:4px;">
+          <div style="font-size:7px;color:#5fa;text-align:center;margin-bottom:2px;">点击补能</div>
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:2px;">
+            <div style="width:14px;height:14px;background:#1a2a1a;border:1px solid #33ff66;border-radius:2px;font-size:7px;text-align:center;line-height:14px;color:#5fa;">3</div>
+            <div style="width:14px;height:14px;background:#33ff66;border-radius:2px;font-size:7px;text-align:center;line-height:14px;color:#000;font-weight:bold;">1</div>
+            <div style="width:14px;height:14px;background:#1a2a1a;border:1px solid #33ff66;border-radius:2px;font-size:7px;text-align:center;line-height:14px;color:#5fa;">8</div>
+            <div style="width:14px;height:14px;background:#1a2a1a;border:1px solid #33ff66;border-radius:2px;font-size:7px;text-align:center;line-height:14px;color:#5fa;">6</div>
+            <div style="width:14px;height:14px;background:#1a2a1a;border:1px solid #33ff66;border-radius:2px;font-size:7px;text-align:center;line-height:14px;color:#5fa;">4</div>
+            <div style="width:14px;height:14px;background:#1a2a1a;border:1px solid #33ff66;border-radius:2px;font-size:7px;text-align:center;line-height:14px;color:#5fa;">9</div>
+            <div style="width:14px;height:14px;background:#1a2a1a;border:1px solid #33ff66;border-radius:2px;font-size:7px;text-align:center;line-height:14px;color:#5fa;">2</div>
+            <div style="width:14px;height:14px;background:#1a2a1a;border:1px solid #33ff66;border-radius:2px;font-size:7px;text-align:center;line-height:14px;color:#5fa;">5</div>
+            <div style="width:14px;height:14px;background:#1a2a1a;border:1px solid #33ff66;border-radius:2px;font-size:7px;text-align:center;line-height:14px;color:#5fa;">7</div>
+          </div>
+        </div>
+        <!-- HP bar -->
+        <div style="position:absolute;top:8px;right:4px;font-size:8px;color:#f55;">❤️ 80%</div>
+      </div>
+    </div>
+    <div class="card-body">
+      <h3>B — 全屏战斗 + 角落数字格</h3>
+      <p>战斗场景占满全屏，数字格始终显示在右下角。沉浸感更强，但数字格较小，适合大屏或较大年龄。</p>
+    </div>
+  </div>
+
+  <!-- Option C: Battle fullscreen + bottom panel -->
+  <div class="card" data-choice="C" onclick="toggleSelect(this)" style="width:280px; flex:0 0 280px;">
+    <div class="card-image" style="background:#111; padding:12px; border-radius:8px 8px 0 0;">
+      <div style="height:160px; display:flex; flex-direction:column; gap:3px;">
+        <!-- Battle area -->
+        <div style="flex:1; background: linear-gradient(180deg,#0a0020 0%,#1a003a 60%,#2d0050 100%); border-radius:6px 6px 0 0; position:relative; overflow:hidden; border:2px solid #8844ff; border-bottom:none;">
+          <div style="position:absolute;top:50%;left:40%;transform:translate(-50%,-55%); display:flex; gap:6px; align-items:flex-end;">
+            <div style="font-size:9px; opacity:0.5;">👾</div>
+            <div style="font-size:14px; opacity:0.85;">👾</div>
+            <div style="font-size:18px; opacity:1;">👾</div>
+          </div>
+          <div style="position:absolute;bottom:4px;left:50%;transform:translateX(-50%);width:4px;height:28px;background:linear-gradient(to top,#00ffff,transparent);border-radius:2px;"></div>
+          <div style="position:absolute;bottom:0;left:50%;transform:translateX(-50%);font-size:15px;">🦸</div>
+          <!-- Energy bar -->
+          <div style="position:absolute;top:0;left:0;right:0;height:5px;background:#333;">
+            <div style="width:55%;height:100%;background:linear-gradient(90deg,#ff2200,#ffcc00);"></div>
+          </div>
+        </div>
+        <!-- Bottom grid panel -->
+        <div style="height:52px; background:#0a1a0a; border-radius:0 0 6px 6px; border:2px solid #33ff66; border-top:1px solid #22aa44; display:flex; align-items:center; justify-content:center; gap:8px;">
+          <div style="font-size:8px;color:#5fa;text-align:center;">⚡点击补充能量</div>
+          <div style="display:grid;grid-template-columns:repeat(9,1fr);gap:2px;">
+            <div style="width:14px;height:14px;background:#33ff66;border-radius:2px;font-size:7px;text-align:center;line-height:14px;color:#000;font-weight:bold;">1</div>
+            <div style="width:14px;height:14px;background:#1a2a1a;border:1px solid #33ff66;border-radius:2px;font-size:7px;text-align:center;line-height:14px;color:#5fa;">5</div>
+            <div style="width:14px;height:14px;background:#1a2a1a;border:1px solid #33ff66;border-radius:2px;font-size:7px;text-align:center;line-height:14px;color:#5fa;">8</div>
+            <div style="width:14px;height:14px;background:#1a2a1a;border:1px solid #33ff66;border-radius:2px;font-size:7px;text-align:center;line-height:14px;color:#5fa;">3</div>
+            <div style="width:14px;height:14px;background:#1a2a1a;border:1px solid #33ff66;border-radius:2px;font-size:7px;text-align:center;line-height:14px;color:#5fa;">7</div>
+            <div style="width:14px;height:14px;background:#1a2a1a;border:1px solid #33ff66;border-radius:2px;font-size:7px;text-align:center;line-height:14px;color:#5fa;">2</div>
+            <div style="width:14px;height:14px;background:#1a2a1a;border:1px solid #33ff66;border-radius:2px;font-size:7px;text-align:center;line-height:14px;color:#5fa;">9</div>
+            <div style="width:14px;height:14px;background:#1a2a1a;border:1px solid #33ff66;border-radius:2px;font-size:7px;text-align:center;line-height:14px;color:#5fa;">4</div>
+            <div style="width:14px;height:14px;background:#1a2a1a;border:1px solid #33ff66;border-radius:2px;font-size:7px;text-align:center;line-height:14px;color:#5fa;">6</div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card-body">
+      <h3>C — 上下分区（推荐）</h3>
+      <p>上方约70%是战斗场景，下方30%是数字格横向排列。适合手机/平板，眼睛上下切换，视觉训练效果好，数字格够大方便点击。</p>
+    </div>
+  </div>
+
+</div>
+
+<div style="margin-top:20px; padding:12px; background:rgba(255,255,255,0.05); border-radius:8px; font-size:13px; color:#aaa;">
+  💡 提示：这是一款双任务视觉训练游戏——同时进行"战斗追踪"和"数字扫描"，都是经过研究的弱视康复训练方法
+</div>
