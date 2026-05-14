@@ -197,7 +197,7 @@ export class BlazerDefenseGame {
   }
 
   private monsterSize(progress: number): number {
-    return 18 + progress * 72; // 18 px at top → 90 px at Blazar level
+    return 54 + progress * 72; // 54 px at top → 126 px at Blazar level
   }
 
   // ── Lifecycle ───────────────────────────────────────────────────────────────
