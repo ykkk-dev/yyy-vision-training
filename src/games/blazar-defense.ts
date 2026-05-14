@@ -519,9 +519,9 @@ export class BlazerDefenseGame {
       ctx.fillRect(rx, ry, rw, rh);
     };
     edge(0,    0,    0,    bw,   0,      0,      W,  bw);  // top
-    edge(0,    H-bw, 0,    H,    0,      H - bw, W,  bw);  // bottom
+    edge(0,    H,    0,    H-bw, 0,      H - bw, W,  bw);  // bottom
     edge(0,    0,    bw,   0,    0,      0,      bw, H);   // left
-    edge(W-bw, 0,    W,    0,    W - bw, 0,      bw, H);   // right
+    edge(W,    0,    W-bw, 0,    W - bw, 0,      bw, H);   // right
   }
 
   // ── Public API for React ────────────────────────────────────────────────────
@@ -532,7 +532,8 @@ export class BlazerDefenseGame {
   }
 
   triggerSuperAttack(): void {
-    this.monsters = []; // wipe all monsters
+    this.monstersKilled += this.monsters.length;
+    this.monsters = [];
     this.energy = Math.min(100, this.energy + ENERGY_COMPLETION_BONUS);
     this.cb.onEnergyChange(this.energy);
     this.superFlash = 1.0;

@@ -29,8 +29,9 @@ export default function BlazerDefensePage() {
   const canvasRef     = useRef<HTMLCanvasElement>(null);
   const gameRef       = useRef<BlazerDefenseGame | null>(null);
   const settingsRef   = useRef<GameSettings>(DEFAULT_SETTINGS);
-  const gameActiveRef = useRef(false);
-  const elapsedRef    = useRef(0);
+  const gameActiveRef   = useRef(false);
+  const elapsedRef      = useRef(0);
+  const settingsOpenRef = useRef(false);
 
   const [settings,     setSettings]     = useState<GameSettings>(DEFAULT_SETTINGS);
   const [energy,       setEnergy]       = useState(100);
@@ -138,7 +139,7 @@ export default function BlazerDefensePage() {
     launchGame(saved);
 
     const timer = setInterval(() => {
-      if (!gameActiveRef.current) return;
+      if (!gameActiveRef.current || settingsOpenRef.current) return;
       elapsedRef.current++;
       setElapsed(elapsedRef.current);
     }, 1000);
@@ -153,6 +154,7 @@ export default function BlazerDefensePage() {
   }, []);
 
   useEffect(() => {
+    settingsOpenRef.current = settingsOpen;
     if (settingsOpen) gameRef.current?.pause();
     else              gameRef.current?.resume();
   }, [settingsOpen]);
