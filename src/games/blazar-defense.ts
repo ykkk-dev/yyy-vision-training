@@ -242,7 +242,42 @@ export class BlazerDefenseGame {
     this.raf = requestAnimationFrame(t => this.loop(t));
   }
 
-  private step(_dt: number) { /* filled in Task 3–5 */ }
+  private step(dt: number) {
+    if (this.dead || this.won) return;
+
+    // Monster spawn
+    this.spawnTimer += dt;
+    if (this.spawnTimer >= this.cfg.spawnInterval) {
+      this.spawnTimer = 0;
+      this.spawnMonster();
+    }
+
+    // Move monsters + decay hit flash
+    for (const m of this.monsters) {
+      m.progress += this.cfg.monsterSpeed * dt;
+      if (m.hitFlash > 0) m.hitFlash = Math.max(0, m.hitFlash - dt * 4);
+    }
+
+    // Handle monsters that reached Blazar
+    const reached = this.monsters.filter(m => m.progress >= 1);
+    this.monsters  = this.monsters.filter(m => m.progress < 1);
+    for (const _ of reached) {
+      if (this.energy < 1) {
+        this.hp = Math.max(0, this.hp - HP_DAMAGE_PER_MONSTER);
+        this.cb.onHpChange(this.hp);
+        if (this.hp <= 0) { this.die(); return; }
+      }
+      // If energy > 0, Blazar blocked the monster automatically (no damage)
+    }
+  }
+
+  private die() {
+    this.dead = true;
+    colorFlash.stop();
+    audio.stopBgMusic();
+    audio.playGameOver();
+    this.cb.onGameOver(Math.floor(this.elapsed), this.monstersKilled);
+  }
 
   // ── Drawing ─────────────────────────────────────────────────────────────────
 
@@ -276,7 +311,63 @@ export class BlazerDefenseGame {
     }
   }
 
-  private drawMonsters(_ctx: CanvasRenderingContext2D) { /* Task 3 */ }
+  private drawMonsters(ctx: CanvasRenderingContext2D) {
+    for (const m of this.monsters) {
+      const x    = this.laneX(m.lane);
+      const y    = this.monsterY(m.progress);
+      const size = this.monsterSize(m.progress);
+      const half = size / 2;
+
+      ctx.save();
+      ctx.shadowColor = m.hitFlash > 0 ? '#ffffff' : '#ff2200';
+      ctx.shadowBlur  = 15 + m.progress * 20;
+
+      const grad = ctx.createLinearGradient(x - half, y - half, x - half, y + half);
+      if (m.hitFlash > 0) {
+        grad.addColorStop(0, `rgba(255,255,255,${m.hitFlash})`);
+        grad.addColorStop(1, `rgba(210,210,210,${m.hitFlash * 0.8})`);
+      } else {
+        grad.addColorStop(0, '#aa0000');
+        grad.addColorStop(1, '#440000');
+      }
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.roundRect(x - half, y - half, size, size, Math.max(3, size * 0.14));
+      ctx.fill();
+      ctx.restore();
+
+      // Emoji face
+      ctx.font = `${Math.round(size * 0.68)}px sans-serif`;
+      ctx.textAlign    = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(m.emoji, x, y);
+      ctx.textAlign    = 'left';
+      ctx.textBaseline = 'alphabetic';
+
+      // HP bar (only if monster has >1 max HP)
+      if (m.maxHp > 1) {
+        const bw = size, barY = y + half + 3;
+        ctx.fillStyle = '#222';
+        ctx.fillRect(x - bw / 2, barY, bw, 4);
+        ctx.fillStyle = '#ff4400';
+        ctx.fillRect(x - bw / 2, barY, bw * (m.hp / m.maxHp), 4);
+      }
+    }
+  }
+
+  private spawnMonster() {
+    const lane  = Math.floor(Math.random() * 3) as Lane;
+    const emoji = MONSTER_EMOJIS[Math.floor(Math.random() * MONSTER_EMOJIS.length)]!;
+    this.monsters.push({
+      id: this.monsterIdSeq++,
+      lane,
+      progress: 0,
+      emoji,
+      hp: this.cfg.monsterHp,
+      maxHp: this.cfg.monsterHp,
+      hitFlash: 0,
+    });
+  }
   private drawBeams(_ctx: CanvasRenderingContext2D)    { /* Task 4 */ }
   private drawParticles(_ctx: CanvasRenderingContext2D){ /* Task 4 */ }
 
