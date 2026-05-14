@@ -470,10 +470,13 @@ export class BlazerDefenseGame {
     target.hp--;
     target.hitFlash = 1;
 
-    // Beam fires from Blazar's raised hands (top of the sprite) diagonally to monster
-    const dh = 110 * (677 / 500); // matches drawBlazar dh
+    // Beam fires from Blazar's raised hands, tracking the breathing bob
+    const dw = 55;
+    const dh = this.blazarSprite
+      ? dw * (this.blazarSprite.height / this.blazarSprite.width)
+      : dw * 3.2;
     const bx = this.blazarX;
-    const by = this.blazarY - dh + 20; // near the top of the sprite (hands)
+    const by = this.blazarY + this.blazarBob - dh + 18; // top of sprite (hands)
     const tx = this.laneX(target.lane);
     const ty = this.monsterY(target.progress);
 
@@ -579,15 +582,22 @@ export class BlazerDefenseGame {
     }
   }
 
+  // Slow breathing bob: ±4 px at ~1.8 s period
+  private get blazarBob(): number {
+    return Math.sin(Date.now() / 1800) * 4;
+  }
+
   private drawBlazar(ctx: CanvasRenderingContext2D) {
-    const x = this.blazarX, y = this.blazarY;
+    const x   = this.blazarX;
+    const bob = this.blazarBob;
+    const y   = this.blazarY + bob; // feet float up/down slightly
+
     ctx.save();
     if (this.blazarSprite) {
-      // New image is portrait (500×677) — show at 110px wide so arms reach higher
-      const dw = 110, dh = dw * (this.blazarSprite.height / this.blazarSprite.width);
-      // Anchor at bottom of sprite (feet at blazarY) so arms point up toward enemies
+      const dw = 55; // half of previous 110px
+      const dh = dw * (this.blazarSprite.height / this.blazarSprite.width);
       const drawX = x - dw / 2;
-      const drawY = y - dh;
+      const drawY = y - dh; // feet anchored at y, arms point upward
       if (this.blazarFlash) {
         ctx.globalAlpha = 0.55;
         ctx.drawImage(this.blazarSprite, drawX, drawY, dw, dh);
@@ -600,7 +610,7 @@ export class BlazerDefenseGame {
     } else {
       ctx.fillStyle = this.blazarFlash ? '#ff4444' : '#4499ff';
       ctx.shadowColor = '#2266ff'; ctx.shadowBlur = 12;
-      ctx.beginPath(); ctx.arc(x, y, 26, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(x, y, 14, 0, Math.PI * 2); ctx.fill();
     }
     ctx.restore();
   }
