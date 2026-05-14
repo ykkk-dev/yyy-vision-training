@@ -163,7 +163,8 @@ export default function BlazerDefensePage() {
 
   return (
     <div className={styles.screen}>
-      {/* Battle canvas */}
+      {/* Left: battle area (canvas + HUD) */}
+      <div className={styles.battleArea}>
       <canvas ref={canvasRef} className={styles.canvas} />
 
       {/* HUD overlay */}
@@ -198,8 +199,9 @@ export default function BlazerDefensePage() {
         <div className={styles.timer}>{formatTime(remaining)}</div>
         <button className={styles.settingsBtn} onClick={() => setSettingsOpen(true)}>⚙</button>
       </div>
+      </div>{/* end battleArea */}
 
-      {/* Number grid */}
+      {/* Right: number grid */}
       <div className={styles.gridArea}>
         <div className={styles.gridLabel}>
           按顺序点击数字补充能量 — 完成整轮发出大招！

@@ -14,16 +14,17 @@ export interface DifficultyConfig {
 }
 
 export const DIFFICULTY_CONFIGS: Record<Difficulty, DifficultyConfig> = {
-  easy:   { gridSize: 3, drainPerSec: 5,  spawnInterval: 4.0, monsterHp: 2, monsterSpeed: 0.07 },
-  normal: { gridSize: 4, drainPerSec: 7,  spawnInterval: 3.0, monsterHp: 3, monsterSpeed: 0.10 },
-  hard:   { gridSize: 5, drainPerSec: 9,  spawnInterval: 2.0, monsterHp: 4, monsterSpeed: 0.14 },
+  easy:   { gridSize: 3, drainPerSec: 3,  spawnInterval: 2.5, monsterHp: 2, monsterSpeed: 0.07 },
+  normal: { gridSize: 4, drainPerSec: 5,  spawnInterval: 2.0, monsterHp: 3, monsterSpeed: 0.10 },
+  hard:   { gridSize: 5, drainPerSec: 7,  spawnInterval: 1.5, monsterHp: 4, monsterSpeed: 0.14 },
 };
 
-export const ENERGY_PER_CLICK        = 6;   // % energy per correct click
+export const ENERGY_PER_CLICK        = 10;  // % energy per correct click
 export const ENERGY_COMPLETION_BONUS = 25;  // % bonus on completing full grid
 export const HP_DAMAGE_PER_MONSTER   = 15;  // % HP lost per monster reaching Blazar with no energy
 export const VICTORY_SECONDS         = 600; // 10 minutes
-export const SHOOT_INTERVAL          = 0.7; // seconds between auto-shots
+export const SHOOT_INTERVAL          = 0.45; // seconds between auto-shots
+const MIN_SHOOT_PROGRESS             = 0.12; // don't fire until monster has moved down 12%
 
 export const MONSTER_EMOJIS = ['👹', '👾', '🐉', '👺', '🦖'] as const;
 
@@ -437,7 +438,9 @@ export class BlazerDefenseGame {
   }
 
   private shoot() {
-    const target = this.monsters.reduce<Monster | null>(
+    // Only target monsters that have moved down enough to be visible
+    const eligible = this.monsters.filter(m => m.progress >= MIN_SHOOT_PROGRESS);
+    const target = eligible.reduce<Monster | null>(
       (best, m) => (best === null || m.progress > best.progress) ? m : best,
       null,
     );

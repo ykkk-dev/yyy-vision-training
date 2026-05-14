@@ -2,7 +2,7 @@
 
 .screen {
   display: flex;
-  flex-direction: column;
+  flex-direction: row;   /* left = battle, right = grid */
   height: 100dvh;
   overflow: hidden;
   background: #000;
@@ -11,21 +11,28 @@
   -webkit-user-select: none;
 }
 
+/* Left panel: canvas + HUD */
+.battleArea {
+  flex: 0 0 57%;
+  position: relative;
+  overflow: hidden;
+}
+
 .canvas {
-  flex: 0 0 65%;
   width: 100%;
+  height: 100%;
   display: block;
 }
 
-/* ── HUD ─────────────────────────────────────────────────────────────── */
+/* ── HUD (inside battleArea, absolute) ───────────────────────────────── */
 
 .hud {
   position: absolute;
   top: 0; left: 0; right: 0;
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 6px 10px;
+  gap: 6px;
+  padding: 5px 8px;
   background: rgba(0, 0, 0, 0.55);
   backdrop-filter: blur(4px);
   z-index: 10;
@@ -33,26 +40,27 @@
 
 .backBtn {
   background: rgba(255, 255, 255, 0.08);
-  border: 1px solid #444;
+  border: 1px solid rgba(255, 255, 255, 0.15);
   border-radius: 6px;
   color: #ccc;
-  padding: 3px 9px;
-  font-size: 12px;
+  padding: 3px 8px;
+  font-size: 11px;
   cursor: pointer;
   white-space: nowrap;
 }
 
-.bars { display: flex; flex-direction: column; gap: 4px; flex: 1; }
-.barGroup { display: flex; align-items: center; gap: 5px; }
-.barLabel { font-size: 13px; width: 20px; }
+.bars { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 0; }
+.barGroup { display: flex; align-items: center; gap: 4px; }
+.barLabel { font-size: 12px; flex-shrink: 0; width: 18px; }
 
 .barTrack {
   flex: 1;
-  height: 10px;
+  height: 9px;
   background: #222;
   border-radius: 5px;
   overflow: hidden;
   border: 1px solid #444;
+  min-width: 0;
 }
 
 .barFill { height: 100%; border-radius: 5px; transition: width 0.15s linear; }
@@ -62,15 +70,16 @@
 
 @keyframes blink { from { opacity: 1; } to { opacity: 0.35; } }
 
-.barValue { font-size: 11px; color: #aaa; width: 30px; text-align: right; }
+.barValue { font-size: 10px; color: #aaa; width: 26px; text-align: right; flex-shrink: 0; }
 
 .timer {
   font-family: monospace;
-  font-size: 15px;
+  font-size: 14px;
   font-weight: bold;
   color: #fff;
   white-space: nowrap;
   letter-spacing: 1px;
+  flex-shrink: 0;
 }
 
 .settingsBtn {
@@ -78,31 +87,33 @@
   border: 1px solid #555;
   border-radius: 6px;
   color: #ccc;
-  font-size: 16px;
-  padding: 2px 7px;
+  font-size: 15px;
+  padding: 2px 6px;
   cursor: pointer;
+  flex-shrink: 0;
 }
 
-/* ── Grid area ───────────────────────────────────────────────────────── */
+/* ── Right panel: Schulte-style number grid ──────────────────────────── */
 
 .gridArea {
   flex: 1;
-  background: #060e06;
-  border-top: 2px solid #1c4a1c;
+  background: #07071a;
+  border-left: 1px solid rgba(255, 220, 50, 0.15);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 6px 10px;
-  gap: 6px;
-  min-height: 0;
+  padding: 8px;
+  gap: 8px;
+  min-width: 0;
 }
 
 .gridLabel {
   font-size: 11px;
-  color: #4d9;
+  color: rgba(255, 215, 0, 0.55);
   text-align: center;
   flex-shrink: 0;
+  line-height: 1.4;
 }
 
 .lowAlert {
@@ -113,51 +124,59 @@
 
 .grid {
   display: grid;
-  gap: 5px;
+  gap: clamp(3px, 1vmin, 7px);
+  width: 100%;
 }
 
+/* Schulte-style cells: gold on dark navy */
 .cell {
-  width: 48px;
-  height: 48px;
-  background: #111e11;
-  border: 2px solid #2d8c3a;
-  border-radius: 7px;
-  font-size: 16px;
-  font-weight: bold;
-  color: #5db86a;
+  aspect-ratio: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 220, 50, 0.06);
+  border: 2px solid rgba(255, 220, 50, 0.22);
+  border-radius: clamp(5px, 1.2vmin, 10px);
+  font-size: clamp(12px, 3.5vw, 24px);
+  font-weight: 800;
+  color: #FFD700;
   cursor: pointer;
-  transition: transform 0.08s;
+  transition: background 0.12s, border-color 0.12s, transform 0.08s;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
+  padding: 0;
+  outline: none;
 }
 
-.cell:active:not(:disabled) { transform: scale(0.88); }
+.cell:active:not(:disabled) { transform: scale(0.9); }
 
-.cellNext {
-  border-color: #00ff88;
-  color: #00ff88;
-  box-shadow: 0 0 8px rgba(0, 255, 136, 0.5);
+.cell:hover:not(:disabled) {
+  background: rgba(255, 220, 50, 0.14);
+  border-color: rgba(255, 220, 50, 0.5);
 }
 
+/* Clicked / found */
 .cellClicked {
-  background: #0d2a0d;
-  border-color: #1c5c22;
-  color: #2c7c35;
+  background: rgba(0, 220, 100, 0.15) !important;
+  border-color: rgba(0, 220, 100, 0.35) !important;
+  color: rgba(0, 220, 100, 0.65) !important;
   cursor: default;
-  font-size: 13px;
+  font-size: clamp(10px, 2.8vw, 18px);
 }
 
+/* Wrong tap */
 .cellWrong {
-  background: #2a0808;
-  border-color: #cc2200;
-  color: #cc2200;
-  animation: shake 0.3s ease;
+  background: rgba(255, 55, 55, 0.22) !important;
+  border-color: rgba(255, 80, 80, 0.65) !important;
+  color: #FF7777 !important;
+  animation: shake 0.35s ease;
 }
 
 @keyframes shake {
   0%, 100% { transform: translateX(0); }
-  25%       { transform: translateX(-5px); }
-  75%       { transform: translateX(5px); }
+  20%       { transform: translateX(-5px); }
+  50%       { transform: translateX(5px); }
+  80%       { transform: translateX(-3px); }
 }
 
 /* ── Settings panel ──────────────────────────────────────────────────── */
@@ -173,66 +192,78 @@
   top: 50%; left: 50%;
   transform: translate(-50%, -50%);
   background: #0d0d1a;
-  border: 2px solid #6633cc;
+  border: 2px solid rgba(255, 220, 50, 0.35);
   border-radius: 14px;
-  padding: 20px 24px;
+  padding: 18px 22px;
   z-index: 30;
-  min-width: 280px;
+  min-width: 260px;
+  max-width: 90vw;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
 }
 
 .panelHeader {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  font-size: 16px;
+  font-size: 15px;
   font-weight: bold;
-  color: #fff;
+  color: #FFD700;
 }
 
-.panelHeader button { background: none; border: none; color: #888; font-size: 18px; cursor: pointer; }
+.panelHeader button { background: none; border: none; color: #888; font-size: 17px; cursor: pointer; }
 
-.panelBody { display: flex; flex-direction: column; gap: 12px; }
-.panelLabel { font-size: 13px; color: #888; }
+.panelBody { display: flex; flex-direction: column; gap: 11px; }
+.panelLabel { font-size: 12px; color: rgba(255, 215, 0, 0.6); }
 
-.diffRow { display: flex; gap: 8px; }
+.diffRow { display: flex; gap: 6px; }
 
 .diffBtn {
   flex: 1;
-  padding: 8px 4px;
-  background: #181828;
-  border: 1px solid #444;
+  padding: 7px 3px;
+  background: rgba(255, 220, 50, 0.06);
+  border: 1px solid rgba(255, 220, 50, 0.22);
   border-radius: 8px;
   color: #aaa;
-  font-size: 12px;
+  font-size: 11px;
   cursor: pointer;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 3px;
+  gap: 2px;
+  transition: background 0.15s, border-color 0.15s;
 }
 
-.diffBtnActive { border-color: #8844ff; color: #fff; background: #1a0e33; }
+.diffBtn:hover {
+  background: rgba(255, 220, 50, 0.14);
+  border-color: rgba(255, 220, 50, 0.5);
+  color: #FFD700;
+}
 
-.bestTime { font-size: 10px; color: #666; }
+.diffBtnActive {
+  border-color: #FFD700 !important;
+  color: #FFD700 !important;
+  background: rgba(255, 215, 0, 0.14) !important;
+}
+
+.bestTime { font-size: 9px; color: rgba(255, 215, 0, 0.45); }
 
 .soundRow {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  font-size: 13px;
+  font-size: 12px;
   color: #aaa;
 }
 
 .soundRow button {
-  background: #181828;
-  border: 1px solid #444;
+  background: rgba(255, 220, 50, 0.08);
+  border: 1px solid rgba(255, 220, 50, 0.25);
   border-radius: 6px;
-  color: #ccc;
+  color: #FFD700;
   padding: 4px 10px;
-  font-size: 12px;
+  font-size: 11px;
   cursor: pointer;
 }
 
@@ -240,7 +271,7 @@
 
 .overlay {
   position: absolute; inset: 0;
-  background: rgba(0, 0, 0, 0.78);
+  background: rgba(0, 0, 0, 0.80);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -248,46 +279,49 @@
 }
 
 .overlayBox {
-  background: #0d0d1a;
-  border: 2px solid #8844ff;
+  background: linear-gradient(160deg, #0d0d1a, #12120a);
+  border: 2px solid #FFD700;
   border-radius: 16px;
-  padding: 28px 36px;
+  padding: 26px 32px;
   text-align: center;
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  min-width: 260px;
+  gap: 12px;
+  min-width: 240px;
+  max-width: 88vw;
+  box-shadow: 0 0 50px rgba(255, 215, 0, 0.2);
 }
 
-.overlayTitle { font-size: 26px; font-weight: bold; color: #fff; }
-.overlaySub   { font-size: 13px; color: #888; }
+.overlayTitle { font-size: 24px; font-weight: bold; color: #FFD700; }
+.overlaySub   { font-size: 12px; color: #888; }
 
 .overlayStats {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  color: #aaa;
-  font-size: 14px;
+  gap: 5px;
+  color: #ccc;
+  font-size: 13px;
 }
 
-.overlayBtns { display: flex; gap: 12px; justify-content: center; margin-top: 4px; }
+.overlayBtns { display: flex; gap: 10px; justify-content: center; margin-top: 2px; }
 
 .restartBtn {
-  background: #7733cc;
+  background: linear-gradient(90deg, #FFD700, #FFA500);
   border: none;
   border-radius: 8px;
-  color: #fff;
-  padding: 10px 20px;
-  font-size: 14px;
+  color: #000;
+  padding: 9px 18px;
+  font-size: 13px;
+  font-weight: 800;
   cursor: pointer;
 }
 
 .menuBtn {
   background: transparent;
-  border: 1px solid #555;
+  border: 1px solid rgba(255, 255, 255, 0.2);
   border-radius: 8px;
   color: #aaa;
-  padding: 10px 20px;
-  font-size: 14px;
+  padding: 9px 18px;
+  font-size: 13px;
   cursor: pointer;
 }
