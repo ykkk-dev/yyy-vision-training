@@ -1,7 +1,4 @@
 // src/games/blazar-defense.ts
-import { colorFlash } from '../color-flash';
-import { audio } from '../audio';
-
 export type Difficulty = 'easy' | 'normal' | 'hard';
 export type Lane = 0 | 1 | 2;
 
@@ -62,7 +59,7 @@ export function saveSettings(s: GameSettings): void {
 export function loadBest(): Record<Difficulty, number> {
   try {
     const raw = localStorage.getItem(BEST_KEY);
-    if (raw) return JSON.parse(raw) as Record<Difficulty, number>;
+    if (raw) return { easy: 0, normal: 0, hard: 0, ...JSON.parse(raw) };
   } catch { /* ignore */ }
   return { easy: 0, normal: 0, hard: 0 };
 }
@@ -85,7 +82,3 @@ export function generateGrid(size: number): number[] {
   }
   return arr;
 }
-
-// Silence unused-import warnings until Task 2 uses them.
-void colorFlash;
-void audio;
