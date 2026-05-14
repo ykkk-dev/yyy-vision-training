@@ -240,9 +240,21 @@ export class BlazerDefenseGame {
     img.src = '/assets/blazar_defense.png';
   }
 
+  private static readonly MONSTER_FILES = [
+    'Alien_Mephilas.webp',
+    'Bemlar.webp',
+    'Bemstar_movie_I.webp',
+    'Gabora_Emage.webp',
+    'Gomora.webp',
+    'Jirahs-removebg.webp',
+    'Tyrant_info.webp',
+    'Zetton.webp',
+  ];
+
   private loadMonsterSprites() {
-    this.monsterSprites = new Array(25).fill(null);
-    for (let i = 0; i < 25; i++) {
+    const files = BlazerDefenseGame.MONSTER_FILES;
+    this.monsterSprites = new Array(files.length).fill(null);
+    for (let i = 0; i < files.length; i++) {
       const img = new Image();
       const idx = i;
       img.onload = () => {
@@ -251,7 +263,7 @@ export class BlazerDefenseGame {
         oc.getContext('2d')!.drawImage(img, 0, 0);
         this.monsterSprites[idx] = oc;
       };
-      img.src = `/assets/monsters/monster_${String(i).padStart(2, '0')}.png`;
+      img.src = `/assets/monsters/${files[i]}`;
     }
   }
 
@@ -628,7 +640,7 @@ export class BlazerDefenseGame {
 
   private spawnMonster() {
     const lane      = Math.floor(Math.random() * 3) as Lane;
-    const spriteIdx = Math.floor(Math.random() * 25);
+    const spriteIdx = Math.floor(Math.random() * BlazerDefenseGame.MONSTER_FILES.length);
     this.monsters.push({
       id: this.monsterIdSeq++,
       lane,
