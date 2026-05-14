@@ -23,7 +23,7 @@ export const ENERGY_PER_CLICK        = 10;  // % energy per correct click
 export const ENERGY_COMPLETION_BONUS = 25;  // % bonus on completing full grid
 export const HP_DAMAGE_PER_MONSTER   = 15;  // % HP lost per monster reaching Blazar with no energy
 export const VICTORY_SECONDS         = 600; // 10 minutes
-export const SHOOT_INTERVAL          = 0.45; // seconds between auto-shots
+export const SHOOT_INTERVAL          = 0.9;  // seconds between auto-shots
 const MIN_SHOOT_PROGRESS             = 0.12; // don't fire until monster has moved down 12%
 
 export const MONSTER_EMOJIS = ['👹', '👾', '🐉', '👺', '🦖'] as const;
@@ -789,29 +789,47 @@ export class BlazerDefenseGame {
   }
 
   triggerSuperAttack(): void {
-    // Don't pre-clear monsters — the sweep beam kills them as it passes
+    const { handsX, handsY } = this._beamAngles();
+
+    // Kill ALL monsters immediately — the sweep is purely visual
+    this.monstersKilled += this.monsters.length;
+    for (const m of this.monsters) {
+      const mx = this.laneX(m.lane);
+      const my = this.monsterY(m.progress);
+      for (let i = 0; i < 18; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const s = 70 + Math.random() * 150;
+        this.particles.push({ x: mx, y: my, vx: Math.cos(a)*s, vy: Math.sin(a)*s,
+          life: 1, size: 4 + Math.random() * 7,
+          color: i % 3 === 0 ? '#00ffff' : i % 3 === 1 ? '#ffffff' : '#ffff44' });
+      }
+    }
+    this.monsters = [];
+
     this.energy = Math.min(100, this.energy + ENERGY_COMPLETION_BONUS);
     this.cb.onEnergyChange(this.energy);
     this.superFlash = 0.9;
-    this.superBeam  = 0.001; // trigger sweep animation
+    this.superBeam  = 0.001; // start visual sweep
 
-    // "大招！" floating text
-    this.floatingTexts.push({ x: this.W / 2, y: this.H * 0.30, text: '⚡ 大招！', life: 1 });
+    this.floatingTexts.push({ x: this.W / 2, y: this.H * 0.28, text: '⚡ 大招！', life: 1 });
 
-    // Charge-up particles from hands
-    const handsY = this.blazarY - 55 * (this.blazarSprite?.height ?? 1595) / (this.blazarSprite?.width ?? 500) * 0.92;
-    for (let i = 0; i < 40; i++) {
-      const angle = Math.random() * Math.PI * 2;
-      const spd   = 60 + Math.random() * 160;
-      this.particles.push({
-        x: this.blazarX, y: handsY,
-        vx: Math.cos(angle) * spd, vy: Math.sin(angle) * spd,
-        life: 1, size: 3 + Math.random() * 6,
-        color: i % 3 === 0 ? '#00ffff' : i % 3 === 1 ? '#ffffff' : '#aaffff',
-      });
+    // Charge-up burst from hands
+    for (let i = 0; i < 45; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const s = 60 + Math.random() * 180;
+      this.particles.push({ x: handsX, y: handsY, vx: Math.cos(a)*s, vy: Math.sin(a)*s,
+        life: 1, size: 3 + Math.random() * 7,
+        color: i % 3 === 0 ? '#00ffff' : i % 3 === 1 ? '#ffffff' : '#aaffff' });
     }
 
     audio.playBlazarSuperAttack();
+  }
+
+  /** Immediately fire one beam shot (called on correct grid-number tap). */
+  fireOnce(): void {
+    if (this.dead || this.won || this.energy < 1) return;
+    this.shoot();
+    this.shootTimer = 0; // reset so next auto-shot doesn't fire too soon
   }
 
   // ── Destroy ─────────────────────────────────────────────────────────────────

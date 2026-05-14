@@ -70,6 +70,7 @@ export default function BlazerDefensePage() {
     if (num === nextExpected) {
       setClickedNumbers(prev => { const s = new Set(prev); s.add(num); return s; });
       gameRef.current.rechargeEnergy(ENERGY_PER_CLICK);
+      gameRef.current.fireOnce(); // correct tap → immediate beam shot
       if (num === total) {
         gameRef.current.triggerSuperAttack();
         setTimeout(() => resetGrid(settingsRef.current.difficulty), 300);
