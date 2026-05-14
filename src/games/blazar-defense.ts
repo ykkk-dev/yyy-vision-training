@@ -324,23 +324,24 @@ export class BlazerDefenseGame {
     // Super attack flash decay
     if (this.superFlash > 0) this.superFlash = Math.max(0, this.superFlash - dt * 1.8);
 
-    // Super beam sweep (0→1 extending, 1→2 fading out)
+    // Super beam arc sweep: 0→1 = sweeping left→right, 1→2 = fading
     if (this.superBeam > 0) {
-      this.superBeam = Math.min(2, this.superBeam + dt / 0.65);
+      this.superBeam = Math.min(2, this.superBeam + dt / 1.1);
       if (this.superBeam < 1) {
-        // Kill any monster within the extending beam
-        const reach = this.superBeam * (this.W / 2 + 50);
+        const { startAngle, endAngle, handsX, handsY } = this._beamAngles();
+        const currentAngle = startAngle + (endAngle - startAngle) * this.superBeam;
         this.monsters = this.monsters.filter(m => {
-          const mx = this.laneX(m.lane);
-          if (Math.abs(mx - this.blazarX) <= reach && m.progress >= MIN_SHOOT_PROGRESS) {
+          if (m.progress < MIN_SHOOT_PROGRESS) return true;
+          const mx  = this.laneX(m.lane);
+          const my  = this.monsterY(m.progress);
+          const ang = Math.atan2(my - handsY, mx - handsX);
+          if (ang >= startAngle && ang <= currentAngle) {
             this.monstersKilled++;
-            const my = this.monsterY(m.progress);
             for (let i = 0; i < 16; i++) {
-              const angle = Math.random() * Math.PI * 2;
-              const spd   = 60 + Math.random() * 130;
+              const a = Math.random() * Math.PI * 2;
+              const s = 70 + Math.random() * 130;
               this.particles.push({
-                x: mx, y: my,
-                vx: Math.cos(angle) * spd, vy: Math.sin(angle) * spd,
+                x: mx, y: my, vx: Math.cos(a) * s, vy: Math.sin(a) * s,
                 life: 1, size: 4 + Math.random() * 6,
                 color: i % 2 === 0 ? '#00ffff' : '#ffffff',
               });
@@ -434,64 +435,84 @@ export class BlazerDefenseGame {
     }
   }
 
+  // Helper: compute the start/end sweep angles and hands position
+  private _beamAngles() {
+    const dw     = 55;
+    const dh     = dw * ((this.blazarSprite?.height ?? 1595) / (this.blazarSprite?.width ?? 500));
+    const handsX = this.blazarX;
+    const handsY = this.blazarY + this.blazarBob - dh * 0.92;
+    // Start: beam points toward upper-left corner
+    // End:   beam points toward upper-right corner
+    const startAngle = Math.atan2(0 - handsY, 0 - handsX);
+    const endAngle   = Math.atan2(0 - handsY, this.W - handsX);
+    return { startAngle, endAngle, handsX, handsY };
+  }
+
   private drawSuperBeam(ctx: CanvasRenderingContext2D) {
     if (this.superBeam <= 0) return;
-    const phase   = Math.min(1, this.superBeam);             // 0→1 extending
-    const fade    = this.superBeam > 1 ? 2 - this.superBeam : 1; // fades 1→0 after reaching full
+    const sweepT = Math.min(1, this.superBeam);               // 0→1 during arc sweep
+    const fade   = this.superBeam > 1 ? 2 - this.superBeam : 1; // 1→0 during fade
 
-    const dw      = 55;
-    const dh      = dw * ((this.blazarSprite?.height ?? 1595) / (this.blazarSprite?.width ?? 500));
-    const handsY  = this.blazarY - dh * 0.92;                // near the raised hands
-    const reach   = phase * (this.W / 2 + 60);               // extends symmetrically from centre
-    const leftX   = this.blazarX - reach;
-    const rightX  = this.blazarX + reach;
+    const { startAngle, endAngle, handsX, handsY } = this._beamAngles();
+    const currentAngle = startAngle + (endAngle - startAngle) * sweepT;
+
+    // Beam extends from hands to well past the screen edge
+    const beamLen = Math.hypot(this.W, this.H) + 80;
+    const tipX    = handsX + Math.cos(currentAngle) * beamLen;
+    const tipY    = handsY + Math.sin(currentAngle) * beamLen;
 
     ctx.save();
-    ctx.globalAlpha = Math.min(1, fade);
+    ctx.globalAlpha = fade;
 
-    // ── Outer glow band ────────────────────────────────────────────────
-    const grad = ctx.createLinearGradient(leftX, handsY, rightX, handsY);
-    grad.addColorStop(0,    'rgba(0,200,255,0)');
-    grad.addColorStop(0.12, 'rgba(0,220,255,0.7)');
-    grad.addColorStop(0.5,  'rgba(180,255,255,1)');
-    grad.addColorStop(0.88, 'rgba(0,220,255,0.7)');
-    grad.addColorStop(1,    'rgba(0,200,255,0)');
-
-    ctx.strokeStyle = grad;
-    ctx.lineWidth   = 36;
-    ctx.shadowColor = '#00ffff';
-    ctx.shadowBlur  = 50;
-    ctx.lineCap     = 'round';
-    ctx.beginPath(); ctx.moveTo(leftX, handsY); ctx.lineTo(rightX, handsY); ctx.stroke();
-
-    // ── Bright white core ──────────────────────────────────────────────
-    ctx.strokeStyle = `rgba(255,255,255,${fade})`;
-    ctx.lineWidth   = 7;
-    ctx.shadowBlur  = 20;
-    ctx.beginPath(); ctx.moveTo(leftX, handsY); ctx.lineTo(rightX, handsY); ctx.stroke();
-
-    // ── Beam sprite at both leading edges (rotated 90°) ───────────────
-    if (this.beamSprite && phase < 0.99) {
-      const scale = 72 / this.beamSprite.width;   // 72px thickness
-      const bw    = this.beamSprite.width  * scale;
-      const bh    = this.beamSprite.height * scale;
-
-      // Right leading edge
+    // ── Swept fan (translucent arc sector) ─────────────────────────────
+    if (sweepT > 0.005) {
       ctx.save();
-      ctx.translate(rightX, handsY);
-      ctx.rotate(-Math.PI / 2);
-      ctx.globalAlpha = fade * 0.95;
-      ctx.drawImage(this.beamSprite, -bw / 2, -bh / 2, bw, bh);
-      ctx.restore();
-
-      // Left leading edge (mirrored)
-      ctx.save();
-      ctx.translate(leftX, handsY);
-      ctx.rotate(Math.PI / 2);
-      ctx.globalAlpha = fade * 0.95;
-      ctx.drawImage(this.beamSprite, -bw / 2, -bh / 2, bw, bh);
+      ctx.globalAlpha = fade * 0.18;
+      ctx.fillStyle   = '#00ddff';
+      ctx.beginPath();
+      ctx.moveTo(handsX, handsY);
+      ctx.arc(handsX, handsY, beamLen, startAngle, currentAngle);
+      ctx.closePath();
+      ctx.fill();
       ctx.restore();
     }
+
+    // ── Leading beam line (outer glow) ─────────────────────────────────
+    ctx.strokeStyle = '#00eeff';
+    ctx.lineWidth   = 22;
+    ctx.shadowColor = '#00ffff';
+    ctx.shadowBlur  = 55;
+    ctx.lineCap     = 'round';
+    ctx.beginPath(); ctx.moveTo(handsX, handsY); ctx.lineTo(tipX, tipY); ctx.stroke();
+
+    // ── Bright white core ───────────────────────────────────────────────
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth   = 5;
+    ctx.shadowBlur  = 18;
+    ctx.beginPath(); ctx.moveTo(handsX, handsY); ctx.lineTo(tipX, tipY); ctx.stroke();
+
+    // ── Beam sprite at leading tip ──────────────────────────────────────
+    if (this.beamSprite && sweepT < 0.99) {
+      const scale = 65 / this.beamSprite.width;
+      const bw    = this.beamSprite.width  * scale;
+      const bh    = this.beamSprite.height * scale;
+      ctx.save();
+      ctx.translate(tipX, tipY);
+      // Rotate sprite so its base points back along the beam toward hands
+      ctx.rotate(currentAngle + Math.PI / 2);
+      ctx.globalAlpha = fade * 0.92;
+      ctx.drawImage(this.beamSprite, -bw / 2, 0, bw, bh); // base at tip, extends back
+      ctx.restore();
+    }
+
+    // ── Origin glow at hands ────────────────────────────────────────────
+    const originR  = ctx.createRadialGradient(handsX, handsY, 0, handsX, handsY, 28);
+    originR.addColorStop(0,   `rgba(255,255,255,${fade * 0.95})`);
+    originR.addColorStop(0.4, `rgba(0,220,255,${fade * 0.7})`);
+    originR.addColorStop(1,   'rgba(0,120,255,0)');
+    ctx.fillStyle = originR;
+    ctx.shadowBlur = 30;
+    ctx.beginPath(); ctx.arc(handsX, handsY, 28, 0, Math.PI * 2); ctx.fill();
 
     ctx.restore();
   }
