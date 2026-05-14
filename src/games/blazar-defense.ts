@@ -182,7 +182,7 @@ export class BlazerDefenseGame {
   private get H() { return this.canvas.height; }
   private get cfg(): DifficultyConfig { return DIFFICULTY_CONFIGS[this.settings.difficulty]; }
   private get blazarX() { return this.W / 2; }
-  private get blazarY() { return this.H * 0.82; }
+  private get blazarY() { return this.H * 0.90; } // lower so feet are near/below bottom edge
 
   private laneX(lane: Lane): number { return this.W * LANE_X_RATIOS[lane]; }
 
@@ -226,15 +226,10 @@ export class BlazerDefenseGame {
       oc.width = img.width; oc.height = img.height;
       const octx = oc.getContext('2d')!;
       octx.drawImage(img, 0, 0);
-      const data = octx.getImageData(0, 0, oc.width, oc.height);
-      const d = data.data;
-      for (let i = 0; i < d.length; i += 4) {
-        if (d[i+3] > 200 && d[i] > 238 && d[i+1] > 238 && d[i+2] > 238) d[i+3] = 0;
-      }
-      octx.putImageData(data, 0, 0);
       this.blazarSprite = oc;
     };
-    img.src = '/assets/blazar_ultraman.png';
+    // Attack-pose image (back view, arms raised toward enemies)
+    img.src = '/assets/blazar_defense.png';
   }
 
   pause()  { this.paused = true; }
@@ -449,9 +444,10 @@ export class BlazerDefenseGame {
     target.hp--;
     target.hitFlash = 1;
 
-    // Beam fires from Blazar's muzzle (slightly above centre) diagonally to monster
+    // Beam fires from Blazar's raised hands (top of the sprite) diagonally to monster
+    const dh = 110 * (677 / 500); // matches drawBlazar dh
     const bx = this.blazarX;
-    const by = this.blazarY - 38;
+    const by = this.blazarY - dh + 20; // near the top of the sprite (hands)
     const tx = this.laneX(target.lane);
     const ty = this.monsterY(target.progress);
 
@@ -561,15 +557,19 @@ export class BlazerDefenseGame {
     const x = this.blazarX, y = this.blazarY;
     ctx.save();
     if (this.blazarSprite) {
-      const dw = 90, dh = dw * (this.blazarSprite.height / this.blazarSprite.width);
+      // New image is portrait (500×677) — show at 110px wide so arms reach higher
+      const dw = 110, dh = dw * (this.blazarSprite.height / this.blazarSprite.width);
+      // Anchor at bottom of sprite (feet at blazarY) so arms point up toward enemies
+      const drawX = x - dw / 2;
+      const drawY = y - dh;
       if (this.blazarFlash) {
         ctx.globalAlpha = 0.55;
-        ctx.drawImage(this.blazarSprite, x - dw/2, y - dh/2, dw, dh);
+        ctx.drawImage(this.blazarSprite, drawX, drawY, dw, dh);
         ctx.globalAlpha = 0.5;
         ctx.fillStyle = '#ff0000';
-        ctx.fillRect(x - dw/2, y - dh/2, dw, dh);
+        ctx.fillRect(drawX, drawY, dw, dh);
       } else {
-        ctx.drawImage(this.blazarSprite, x - dw/2, y - dh/2, dw, dh);
+        ctx.drawImage(this.blazarSprite, drawX, drawY, dw, dh);
       }
     } else {
       ctx.fillStyle = this.blazarFlash ? '#ff4444' : '#4499ff';
