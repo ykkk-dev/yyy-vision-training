@@ -480,6 +480,77 @@ export class AudioManager {
     });
   }
 
+  /** Blazar super attack — dramatic power charge + blast sweep. */
+  playBlazarSuperAttack() {
+    if (this._sfxMuted) return;
+    const ctx = this.getCtx();
+    const t = ctx.currentTime;
+
+    // Charge-up noise (rising bandpass sweep)
+    const chargeBuf = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * 0.4), ctx.sampleRate);
+    const cd = chargeBuf.getChannelData(0);
+    for (let i = 0; i < cd.length; i++) cd[i] = Math.random() * 2 - 1;
+    const charge = ctx.createBufferSource();
+    charge.buffer = chargeBuf;
+    const cf = ctx.createBiquadFilter();
+    cf.type = 'bandpass'; cf.Q.value = 2;
+    cf.frequency.setValueAtTime(200, t);
+    cf.frequency.exponentialRampToValueAtTime(4000, t + 0.35);
+    const ce = ctx.createGain();
+    ce.gain.setValueAtTime(0.7, t);
+    ce.gain.linearRampToValueAtTime(0.001, t + 0.38);
+    charge.connect(cf); cf.connect(ce); ce.connect(this.sfxOut);
+    charge.start(t); charge.stop(t + 0.4);
+
+    // Main blast sweep (BWOOOSH)
+    const blastOsc = ctx.createOscillator();
+    blastOsc.type = 'sawtooth';
+    blastOsc.frequency.setValueAtTime(60, t + 0.32);
+    blastOsc.frequency.exponentialRampToValueAtTime(800, t + 0.6);
+    blastOsc.frequency.exponentialRampToValueAtTime(180, t + 1.3);
+    const blastFilter = ctx.createBiquadFilter();
+    blastFilter.type = 'bandpass'; blastFilter.Q.value = 1.8;
+    blastFilter.frequency.setValueAtTime(300, t + 0.32);
+    blastFilter.frequency.exponentialRampToValueAtTime(2800, t + 0.6);
+    blastFilter.frequency.exponentialRampToValueAtTime(500, t + 1.3);
+    const blastEnv = ctx.createGain();
+    blastEnv.gain.setValueAtTime(0, t + 0.30);
+    blastEnv.gain.linearRampToValueAtTime(0.9, t + 0.34);
+    blastEnv.gain.setValueAtTime(0.7, t + 0.6);
+    blastEnv.gain.exponentialRampToValueAtTime(0.001, t + 1.4);
+    blastOsc.connect(blastFilter); blastFilter.connect(blastEnv); blastEnv.connect(this.sfxOut);
+    blastOsc.start(t + 0.30); blastOsc.stop(t + 1.45);
+
+    // High-freq energy crackle
+    const crackBuf = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * 1.1), ctx.sampleRate);
+    const ck = crackBuf.getChannelData(0);
+    for (let i = 0; i < ck.length; i++) ck[i] = Math.random() * 2 - 1;
+    const crack = ctx.createBufferSource();
+    crack.buffer = crackBuf;
+    const ckf = ctx.createBiquadFilter();
+    ckf.type = 'highpass'; ckf.frequency.value = 5500;
+    const cke = ctx.createGain();
+    cke.gain.setValueAtTime(0, t + 0.30);
+    cke.gain.linearRampToValueAtTime(0.28, t + 0.36);
+    cke.gain.exponentialRampToValueAtTime(0.001, t + 1.3);
+    crack.connect(ckf); ckf.connect(cke); cke.connect(this.sfxOut);
+    crack.start(t + 0.30); crack.stop(t + 1.35);
+
+    // Deep resonant harmonics (impact body)
+    [55, 110, 220, 440, 880].forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      osc.type = i < 3 ? 'sine' : 'triangle';
+      osc.frequency.value = freq;
+      const env = ctx.createGain();
+      const st = t + 0.32 + i * 0.012;
+      env.gain.setValueAtTime(0, st);
+      env.gain.linearRampToValueAtTime(Math.max(0.05, 0.38 - i * 0.06), st + 0.025);
+      env.gain.exponentialRampToValueAtTime(0.001, st + 0.9 + i * 0.06);
+      osc.connect(env); env.connect(this.sfxOut);
+      osc.start(st); osc.stop(st + 1.1);
+    });
+  }
+
   /** Miss / combo reset — dull thud. */
   playMiss() {
     if (this._sfxMuted) return;

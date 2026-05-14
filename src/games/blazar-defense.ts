@@ -149,9 +149,12 @@ export class BlazerDefenseGame {
   private spawnTimer = 0;
   private shootTimer = 0;
   private superFlash  = 0;  // 1→0 white super-attack overlay
+  private superBeam   = 0;  // 0 = off; 0→1 = extending; 1→2 = fading
   private blazarFlash = 0;  // 0|1 red flash when energy=0
+  private bobPhase    = 0;  // breathing animation phase
 
   private blazarSprite: HTMLCanvasElement | null = null;
+  private beamSprite:   HTMLCanvasElement | null = null;
   private monsterSprites: (HTMLCanvasElement | null)[] = [];
   private running = false;
   private raf = 0;
@@ -171,6 +174,7 @@ export class BlazerDefenseGame {
     this.resize();
     this.init();
     this.loadSprite();
+    this.loadBeamSprite();
     this.loadMonsterSprites();
     colorFlash.start(settings.bgSwitchMinutes);
 
@@ -211,7 +215,9 @@ export class BlazerDefenseGame {
     this.spawnTimer    = 0;
     this.shootTimer    = 0;
     this.superFlash    = 0;
+    this.superBeam     = 0;
     this.blazarFlash   = 0;
+    this.bobPhase      = 0;
     this.monsterIdSeq  = 0;
     this.monstersKilled = 0;
   }
@@ -247,6 +253,17 @@ export class BlazerDefenseGame {
       };
       img.src = `/assets/monsters/monster_${String(i).padStart(2, '0')}.png`;
     }
+  }
+
+  private loadBeamSprite() {
+    const img = new Image();
+    img.onload = () => {
+      const oc = document.createElement('canvas');
+      oc.width = img.width; oc.height = img.height;
+      oc.getContext('2d')!.drawImage(img, 0, 0);
+      this.beamSprite = oc;
+    };
+    img.src = '/assets/blazar_beam.png';
   }
 
   pause()  { this.paused = true; }
@@ -289,8 +306,40 @@ export class BlazerDefenseGame {
       ? (Math.sin(Date.now() / 200) > 0 ? 1 : 0)
       : 0;
 
+    // Breathing bob
+    this.bobPhase += dt * 0.9;
+
     // Super attack flash decay
-    if (this.superFlash > 0) this.superFlash = Math.max(0, this.superFlash - dt * 2);
+    if (this.superFlash > 0) this.superFlash = Math.max(0, this.superFlash - dt * 1.8);
+
+    // Super beam sweep (0→1 extending, 1→2 fading out)
+    if (this.superBeam > 0) {
+      this.superBeam = Math.min(2, this.superBeam + dt / 0.65);
+      if (this.superBeam < 1) {
+        // Kill any monster within the extending beam
+        const reach = this.superBeam * (this.W / 2 + 50);
+        this.monsters = this.monsters.filter(m => {
+          const mx = this.laneX(m.lane);
+          if (Math.abs(mx - this.blazarX) <= reach && m.progress >= MIN_SHOOT_PROGRESS) {
+            this.monstersKilled++;
+            const my = this.monsterY(m.progress);
+            for (let i = 0; i < 16; i++) {
+              const angle = Math.random() * Math.PI * 2;
+              const spd   = 60 + Math.random() * 130;
+              this.particles.push({
+                x: mx, y: my,
+                vx: Math.cos(angle) * spd, vy: Math.sin(angle) * spd,
+                life: 1, size: 4 + Math.random() * 6,
+                color: i % 2 === 0 ? '#00ffff' : '#ffffff',
+              });
+            }
+            return false;
+          }
+          return true;
+        });
+      }
+      if (this.superBeam >= 2) this.superBeam = 0;
+    }
 
     // Monster spawn
     this.spawnTimer += dt;
@@ -362,14 +411,77 @@ export class BlazerDefenseGame {
     this.drawBackground(ctx, W, H);
     this.drawMonsters(ctx);
     this.drawBeams(ctx);
+    this.drawSuperBeam(ctx);
     this.drawParticles(ctx);
     this.drawBlazar(ctx);
     this.drawFloatingTexts(ctx);
     this.drawLowEnergyWarning(ctx, W, H);
     if (this.superFlash > 0) {
-      ctx.fillStyle = `rgba(200,255,255,${Math.min(1, this.superFlash) * 0.9})`;
+      ctx.fillStyle = `rgba(200,255,255,${Math.min(1, this.superFlash) * 0.88})`;
       ctx.fillRect(0, 0, W, H);
     }
+  }
+
+  private drawSuperBeam(ctx: CanvasRenderingContext2D) {
+    if (this.superBeam <= 0) return;
+    const phase   = Math.min(1, this.superBeam);             // 0→1 extending
+    const fade    = this.superBeam > 1 ? 2 - this.superBeam : 1; // fades 1→0 after reaching full
+
+    const dw      = 55;
+    const dh      = dw * ((this.blazarSprite?.height ?? 1595) / (this.blazarSprite?.width ?? 500));
+    const handsY  = this.blazarY - dh * 0.92;                // near the raised hands
+    const reach   = phase * (this.W / 2 + 60);               // extends symmetrically from centre
+    const leftX   = this.blazarX - reach;
+    const rightX  = this.blazarX + reach;
+
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, fade);
+
+    // ── Outer glow band ────────────────────────────────────────────────
+    const grad = ctx.createLinearGradient(leftX, handsY, rightX, handsY);
+    grad.addColorStop(0,    'rgba(0,200,255,0)');
+    grad.addColorStop(0.12, 'rgba(0,220,255,0.7)');
+    grad.addColorStop(0.5,  'rgba(180,255,255,1)');
+    grad.addColorStop(0.88, 'rgba(0,220,255,0.7)');
+    grad.addColorStop(1,    'rgba(0,200,255,0)');
+
+    ctx.strokeStyle = grad;
+    ctx.lineWidth   = 36;
+    ctx.shadowColor = '#00ffff';
+    ctx.shadowBlur  = 50;
+    ctx.lineCap     = 'round';
+    ctx.beginPath(); ctx.moveTo(leftX, handsY); ctx.lineTo(rightX, handsY); ctx.stroke();
+
+    // ── Bright white core ──────────────────────────────────────────────
+    ctx.strokeStyle = `rgba(255,255,255,${fade})`;
+    ctx.lineWidth   = 7;
+    ctx.shadowBlur  = 20;
+    ctx.beginPath(); ctx.moveTo(leftX, handsY); ctx.lineTo(rightX, handsY); ctx.stroke();
+
+    // ── Beam sprite at both leading edges (rotated 90°) ───────────────
+    if (this.beamSprite && phase < 0.99) {
+      const scale = 72 / this.beamSprite.width;   // 72px thickness
+      const bw    = this.beamSprite.width  * scale;
+      const bh    = this.beamSprite.height * scale;
+
+      // Right leading edge
+      ctx.save();
+      ctx.translate(rightX, handsY);
+      ctx.rotate(-Math.PI / 2);
+      ctx.globalAlpha = fade * 0.95;
+      ctx.drawImage(this.beamSprite, -bw / 2, -bh / 2, bw, bh);
+      ctx.restore();
+
+      // Left leading edge (mirrored)
+      ctx.save();
+      ctx.translate(leftX, handsY);
+      ctx.rotate(Math.PI / 2);
+      ctx.globalAlpha = fade * 0.95;
+      ctx.drawImage(this.beamSprite, -bw / 2, -bh / 2, bw, bh);
+      ctx.restore();
+    }
+
+    ctx.restore();
   }
 
   private drawFloatingTexts(ctx: CanvasRenderingContext2D) {
@@ -644,36 +756,29 @@ export class BlazerDefenseGame {
   }
 
   triggerSuperAttack(): void {
-    this.monstersKilled += this.monsters.length;
-    this.monsters = [];
+    // Don't pre-clear monsters — the sweep beam kills them as it passes
     this.energy = Math.min(100, this.energy + ENERGY_COMPLETION_BONUS);
     this.cb.onEnergyChange(this.energy);
-    this.superFlash = 1.4; // brighter flash
+    this.superFlash = 0.9;
+    this.superBeam  = 0.001; // trigger sweep animation
 
-    // "大招！" floating text at centre
-    this.floatingTexts.push({ x: this.W / 2, y: this.H * 0.35, text: '⚡ 大招！', life: 1 });
+    // "大招！" floating text
+    this.floatingTexts.push({ x: this.W / 2, y: this.H * 0.30, text: '⚡ 大招！', life: 1 });
 
-    // Burst particles from Blazar position and all 3 lanes
-    const origins: [number, number][] = [
-      [this.blazarX, this.blazarY - 40],
-      [this.laneX(0), this.H * 0.28],
-      [this.laneX(1), this.H * 0.22],
-      [this.laneX(2), this.H * 0.28],
-    ];
-    for (const [cx, cy] of origins) {
-      for (let i = 0; i < 28; i++) {
-        const angle = (Math.PI * 2 * i) / 28;
-        const speed = 80 + Math.random() * 220;
-        this.particles.push({
-          x: cx, y: cy,
-          vx: Math.cos(angle) * speed,
-          vy: Math.sin(angle) * speed,
-          life: 1, size: 4 + Math.random() * 7,
-          color: i % 3 === 0 ? '#00ffff' : i % 3 === 1 ? '#ffffff' : '#ffff44',
-        });
-      }
+    // Charge-up particles from hands
+    const handsY = this.blazarY - 55 * (this.blazarSprite?.height ?? 1595) / (this.blazarSprite?.width ?? 500) * 0.92;
+    for (let i = 0; i < 40; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const spd   = 60 + Math.random() * 160;
+      this.particles.push({
+        x: this.blazarX, y: handsY,
+        vx: Math.cos(angle) * spd, vy: Math.sin(angle) * spd,
+        life: 1, size: 3 + Math.random() * 6,
+        color: i % 3 === 0 ? '#00ffff' : i % 3 === 1 ? '#ffffff' : '#aaffff',
+      });
     }
-    audio.playPop(1);
+
+    audio.playBlazarSuperAttack();
   }
 
   // ── Destroy ─────────────────────────────────────────────────────────────────
